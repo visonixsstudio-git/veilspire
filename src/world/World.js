@@ -5,6 +5,7 @@ import { Castle } from './Castle.js';
 import { Vegetation } from './Vegetation.js';
 import { Water } from './Water.js';
 import { Settlements } from './Settlements.js';
+import { Cavern, CAVERN } from './Cavern.js';
 import { resolveCapsuleColliders, ledgeHeight } from '../util/collisionMath.js';
 
 // Aggregates all world content and provides collision queries for gameplay.
@@ -16,15 +17,22 @@ export class World {
     this.terrain = new Terrain(scene);
     this.castle = new Castle(scene);
     this.settlements = new Settlements(scene, null); // spells wired in main
+    this.cavern = new Cavern(scene);
     this.vegetation = new Vegetation(scene,
       [
         ...this.castle.buildingRects, ...this.settlements.buildingRects,
+        // Nothing grows on the cavern floor
+        {
+          minX: CAVERN.x - CAVERN.r - 3, maxX: CAVERN.x + CAVERN.r + 3,
+          minZ: CAVERN.z - CAVERN.r - 3, maxZ: CAVERN.z + CAVERN.r + 10,
+        },
       ],
-      this.settlements.clearings);
+      [...this.settlements.clearings, { x: CAVERN.x, z: CAVERN.z, r: CAVERN.r + 14 }]);
     this.water = new Water(scene);
 
     this.colliders = [
       ...this.castle.colliders, ...this.settlements.colliders,
+      ...this.cavern.colliders,
       ...this.vegetation.colliders,
     ];
     // Spatial hash for colliders so per-frame queries stay cheap.
@@ -118,7 +126,7 @@ export class World {
   update(dt, elapsed, playerPos = null) {
     // Indoor factor eases fog/sun down inside the great hall
     if (playerPos) {
-      const inside = this.castle.isInsideHall(playerPos) ? 1 : 0;
+      const inside = (this.castle.isInsideHall(playerPos) || this.cavern.isInside(playerPos)) ? 1 : 0;
       this._interior = THREE.MathUtils.lerp(this._interior ?? 0, inside, 1 - Math.exp(-3 * dt));
       this.sky.interiorFactor = this._interior;
     }
@@ -127,6 +135,7 @@ export class World {
     this.water.update(dt, elapsed);
     this.castle.update(dt, elapsed, playerPos);
     this.settlements.update(dt, elapsed);
+    this.cavern.update(dt, elapsed, playerPos);
     // Window glow at night
     const night = 1 - THREE.MathUtils.smoothstep(this.sky.sunElevation ?? 1, -0.12, 0.15);
     this.castle.setNightAmount(night);
