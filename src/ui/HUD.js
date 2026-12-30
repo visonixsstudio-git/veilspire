@@ -47,6 +47,15 @@ export class HUD {
           background: radial-gradient(ellipse at center, transparent 55%, rgba(180,20,20,0.55) 100%);
           transition: opacity 0.08s ease-in; }
         .slot.cooling { opacity: 0.35; }
+        /* The karma spells: only the one your run has earned is ever shown */
+        .slot.karma-slot { display: none; }
+        #slot-oath { border-color: rgba(255,225,150,0.6); box-shadow: 0 0 16px rgba(255,205,110,0.3); }
+        #slot-oath .glyph { color: #ffe6a8; text-shadow: 0 0 12px rgba(255,205,110,0.95); }
+        #slot-tithe { border-color: rgba(210,60,70,0.6); box-shadow: 0 0 16px rgba(190,30,50,0.3); }
+        #slot-tithe .glyph { color: #ff7a86; text-shadow: 0 0 12px rgba(220,40,60,0.95); }
+        #shards { position: absolute; top: 46px; right: 28px; color: #bfe6ff; font-size: 14px;
+          letter-spacing: 1.5px; text-shadow: 0 0 8px rgba(110,200,255,0.6); display: flex; gap: 7px; }
+        #shards .glyph { color: #8ae4ff; }
         #bossbar { position: absolute; left: 50%; top: 84px; transform: translateX(-50%);
           width: min(560px, 60vw); display: none; text-align: center; }
         #bossbar .bname { color: #e8dcc0; font-size: 14px; letter-spacing: 6px;
@@ -62,15 +71,32 @@ export class HUD {
           color: #fff0c8; font-size: 26px; letter-spacing: 9px; display: none;
           text-shadow: 0 0 24px rgba(255,190,90,0.95); animation: fpulse 1.1s ease-in-out infinite; }
         @keyframes fpulse { 0%,100% { opacity: 0.65; } 50% { opacity: 1; } }
+        #bubbles { position: absolute; inset: 0; pointer-events: none; }
+        .bub { position: absolute; transform: translate(-50%, -100%);
+          background: rgba(12,17,28,0.82); color: #e6eefa; font-size: 13px; line-height: 1.45;
+          padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(190,210,235,0.3);
+          max-width: 230px; text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,0.5); }
+        .bub::after { content: ''; position: absolute; left: 50%; bottom: -6px;
+          transform: translateX(-50%); border-left: 6px solid transparent;
+          border-right: 6px solid transparent; border-top: 6px solid rgba(12,17,28,0.82); }
         #toast { position: absolute; right: 28px; top: 96px; color: #e8f0fa; font-size: 13.5px;
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
           border: 1px solid rgba(190,210,235,0.25); }
+        #prompt { position: absolute; left: 50%; bottom: 165px; transform: translateX(-50%);
+          color: #e8f0fa; background: rgba(10,14,24,0.7); padding: 8px 18px; border-radius: 8px;
+          font-size: 15px; border: 1px solid rgba(190,210,235,0.3); display: none;
+          letter-spacing: 0.5px; }
+        #levelbadge { position: absolute; left: 28px; bottom: 66px; color: #ffd27a;
+          font-size: 13px; letter-spacing: 3px; text-shadow: 0 0 10px rgba(255,190,90,0.5); }
         #banner { position: absolute; left: 50%; top: 38%; transform: translateX(-50%);
           text-align: center; opacity: 0; transition: opacity 0.5s; pointer-events: none; }
         #banner .btitle { font-size: 40px; letter-spacing: 12px; color: #ffe6b0;
           font-variant: small-caps; text-shadow: 0 0 28px rgba(255,190,90,0.8); }
         #banner .bsub { font-size: 14px; letter-spacing: 3px; color: #cfe0f5; margin-top: 8px; }
+        #xpfloat { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%);
+          color: #9fd8ff; font-size: 16px; letter-spacing: 2px; opacity: 0;
+          text-shadow: 0 0 12px rgba(120,200,255,0.8); transition: opacity 0.3s, bottom 0.9s; }
         #flightbadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
           color: #cfe4ff; font-size: 13px; letter-spacing: 4px; opacity: 0; transition: opacity 0.3s;
           text-shadow: 0 0 12px rgba(120,190,255,0.9); }
@@ -93,6 +119,20 @@ export class HUD {
         #target.frozen .tfill { background: linear-gradient(180deg, #bfe8ff, #4aa8d8); }
         #target .tstate { font-size: 10px; letter-spacing: 2px; margin-top: 3px; min-height: 12px;
           color: #ffd6a0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+        /* Standing: how the valley sees you. Hidden while both gauges are empty. */
+        #karma { position: absolute; left: 28px; bottom: 96px; width: 190px; display: none; }
+        #karma .krow { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+        #karma .kglyph { font-size: 11px; width: 13px; text-align: center; }
+        #karma .ktrack { flex: 1; height: 5px; border-radius: 3px; background: rgba(10,12,20,0.75);
+          border: 1px solid rgba(160,180,210,0.25); overflow: hidden; }
+        #karma .kfill { height: 100%; width: 0%; transition: width 0.4s ease-out; }
+        #karma .sin .kglyph { color: #ff8a6a; }
+        #karma .sin .kfill { background: linear-gradient(180deg, #ff9a7a, #b8321c); }
+        #karma .good .kglyph { color: #8ae4c0; }
+        #karma .good .kfill { background: linear-gradient(180deg, #9fe8c8, #2a9f78); }
+        #karma .kstanding { color: #ff9a7a; font-size: 10px; letter-spacing: 3px; min-height: 12px;
+          text-shadow: 0 0 10px rgba(200,60,40,0.6); }
+        #karma.outlawed .kstanding { color: #ff6a4a; animation: fpulse 1.6s ease-in-out infinite; }
       </style>
       <div id="title">veilspire</div>
       <div id="crosshair"></div>
@@ -109,19 +149,33 @@ export class HUD {
         <div class="slot" id="slot-ember"><div class="glyph">❋</div><div class="key">R</div></div>
         <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key">C</div></div>
         <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key">V</div></div>
+        <div class="slot karma-slot" id="slot-oath"><div class="glyph">✸</div><div class="key">B</div></div>
+        <div class="slot karma-slot" id="slot-tithe"><div class="glyph">⚱</div><div class="key">N</div></div>
       </div>
       <div id="lockon">◇</div>
       <div id="target"><div class="tname"></div>
         <div class="ttrack"><div class="tfill"></div></div>
         <div class="tstate"></div></div>
+      <div id="levelbadge">LV 1</div>
+      <div id="karma">
+        <div class="krow sin"><div class="kglyph">✦</div>
+          <div class="ktrack"><div class="kfill"></div></div></div>
+        <div class="krow good"><div class="kglyph">❖</div>
+          <div class="ktrack"><div class="kfill"></div></div></div>
+        <div class="kstanding"></div>
+      </div>
       <div id="banner"><div class="btitle"></div><div class="bsub"></div></div>
+      <div id="xpfloat"></div>
       <div id="bossbar"><div class="bname">THE HOLLOW WARDEN</div>
         <div class="btrack"><div class="bfill"></div></div>
         <div class="bphase"></div></div>
       <div id="finisher">F — END IT</div>
+      <div id="bubbles"></div>
       <div id="toast"></div>
+      <div id="prompt"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
+      <div id="shards"><span class="glyph">◆</span><span class="count">0 / 0</span></div>
       <div id="flightbadge">✦ FLIGHT</div>
     `;
     container.appendChild(el);
@@ -136,23 +190,39 @@ export class HUD {
     this.slotPush = el.querySelector('#slot-push');
     this.slotEmber = el.querySelector('#slot-ember');
     this.slotFrost = el.querySelector('#slot-frost');
+    this.slotOath = el.querySelector('#slot-oath');
+    this.slotTithe = el.querySelector('#slot-tithe');
     this.lockonEl = el.querySelector('#lockon');
     this.targetEl = el.querySelector('#target');
     this.targetName = el.querySelector('#target .tname');
     this.targetFill = el.querySelector('#target .tfill');
     this.targetState = el.querySelector('#target .tstate');
+    this.karmaEl = el.querySelector('#karma');
+    this.karmaSin = el.querySelector('#karma .sin .kfill');
+    this.karmaGood = el.querySelector('#karma .good .kfill');
+    this.karmaStanding = el.querySelector('#karma .kstanding');
+    this.karma = null; // wired in main
     this._targetPos = new THREE.Vector3();
     this._platePos = new THREE.Vector3();
+    this.shardCount = el.querySelector('#shards .count');
     this.flightBadge = el.querySelector('#flightbadge');
+    this.collectibles = null; // wired in main
+    this.progression = null;
+    this.levelBadge = el.querySelector('#levelbadge');
     this.bannerEl = el.querySelector('#banner');
     this.bannerTitle = el.querySelector('#banner .btitle');
     this.bannerSub = el.querySelector('#banner .bsub');
+    this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
+    this.promptEl = el.querySelector('#prompt');
     this.bossBar = el.querySelector('#bossbar');
     this.bossFill = el.querySelector('#bossbar .bfill');
     this.bossPhase = el.querySelector('#bossbar .bphase');
     this.finisherEl = el.querySelector('#finisher');
     this.boss = null; // wired in main
+    this.bubblesEl = el.querySelector('#bubbles');
+    this.npcs = null;
+    this._bubblePool = [];
     this.camera = null; // wired in main for reticle projection
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
@@ -166,11 +236,56 @@ export class HUD {
     this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
   }
 
+  // Project NPC speech bubbles to screen space, reusing a small element pool
+  updateBubbles() {
+    if (!this.npcs || !this.camera) return;
+    const list = this.npcs.activeBubbles();
+    while (this._bubblePool.length < list.length) {
+      const d = document.createElement('div');
+      d.className = 'bub';
+      this.bubblesEl.appendChild(d);
+      this._bubblePool.push(d);
+    }
+    for (let i = 0; i < this._bubblePool.length; i++) {
+      const el = this._bubblePool[i];
+      const b = list[i];
+      if (!b) { el.style.display = 'none'; continue; }
+      const v = b.pos.clone().project(this.camera);
+      // Hide when behind the camera or far off-screen
+      if (v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3) {
+        el.style.display = 'none';
+        continue;
+      }
+      el.style.display = 'block';
+      el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`;
+      el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
+      el.style.opacity = Math.min(1, b.timer).toFixed(2);
+      if (el.textContent !== b.text) el.textContent = b.text;
+    }
+  }
+
   toast(msg) {
     this.toastEl.textContent = msg;
     this.toastEl.style.opacity = '1';
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => { this.toastEl.style.opacity = '0'; }, 2200);
+  }
+
+  setPrompt(text) {
+    this.promptEl.style.display = text ? 'block' : 'none';
+    if (text) this.promptEl.textContent = text;
+  }
+
+  floatXp(amount) {
+    this.xpFloat.textContent = `+${amount} XP`;
+    this.xpFloat.style.transition = 'none';
+    this.xpFloat.style.bottom = '200px';
+    this.xpFloat.style.opacity = '1';
+    requestAnimationFrame(() => {
+      this.xpFloat.style.transition = 'opacity 0.9s, bottom 1.2s';
+      this.xpFloat.style.bottom = '250px';
+      this.xpFloat.style.opacity = '0';
+    });
   }
 
   update(dt = 1 / 60) {
@@ -199,6 +314,10 @@ export class HUD {
     } else {
       this.vignette.style.opacity = 0;
     }
+    if (this.collectibles) {
+      this.shardCount.textContent = `${this.collectibles.collected} / ${this.collectibles.total}`;
+    }
+    this.updateBubbles();
 
     const b = this.boss;
     const bossActive = b && !b.removed && b.state !== 'dormant';
@@ -212,12 +331,25 @@ export class HUD {
     this.finisherEl.style.display =
       b && b.finisherReady && !b.finisherPlaying && !b.dead ? 'block' : 'none';
 
+    if (this.progression) {
+      const p = this.progression;
+      this.levelBadge.textContent = p.points > 0 ? `LV ${p.level}  ·  ${p.points} ✦` : `LV ${p.level}`;
+    }
     this.flightBadge.style.opacity = this.player.flying ? '0.9' : '0';
 
     if (this.spells) {
       this.slotPush.classList.toggle('cooling', this.spells.pushCooldown > 0);
       this.slotEmber.classList.toggle('cooling', this.spells.emberCooldown > 0);
       this.slotFrost.classList.toggle('cooling', this.spells.frostCooldown > 0);
+      // A karma slot appears the moment the run qualifies for it. They are
+      // mutually exclusive in practice: taking the dark path costs the purity
+      // the bright one is measured by.
+      const k = this.spells.karma;
+      this.slotOath.style.display = k && !k.outlawed && k.purity > 0.55 ? 'flex' : 'none';
+      this.slotTithe.style.display = k && k.sin01 >= 0.33 ? 'flex' : 'none';
+      this.slotOath.classList.toggle('cooling',
+        this.spells.oathCooldown > 0 || !this.spells.oathlightReady);
+      this.slotTithe.classList.toggle('cooling', this.spells.tetheCooldown > 0);
 
       // Lock-on reticle projected over the target, with a health plate above
       // it — without one every fight but the boss is fought blind.
@@ -233,6 +365,19 @@ export class HUD {
         this.lockonEl.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
       }
       if (plate) this._drawTargetPlate(t);
+    }
+
+    // Standing only appears once there is something to answer for
+    const k = this.karma;
+    if (k) {
+      const show = k.infamy > 0.5 || k.virtue > 0.5;
+      this.karmaEl.style.display = show ? 'block' : 'none';
+      if (show) {
+        this.karmaSin.style.width = `${k.infamy01 * 100}%`;
+        this.karmaGood.style.width = `${k.virtue01 * 100}%`;
+        this.karmaEl.classList.toggle('outlawed', k.outlawed);
+        this.karmaStanding.textContent = k.tier.label;
+      }
     }
   }
 
