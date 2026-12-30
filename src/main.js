@@ -5,6 +5,7 @@ import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
 import { EnemyManager } from './combat/Enemies.js';
+import { HollowWarden } from './combat/Boss.js';
 import { HUD } from './ui/HUD.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
@@ -29,8 +30,16 @@ player.onRespawn = () => {
 };
 const props = new PropManager(engine.scene, world);
 spells.props = props;
+const boss = new HollowWarden(engine.scene, world, spells, enemies);
+enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
+hud.boss = boss;
 
 const weather = new Weather(engine.scene, engine.camera);
+boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
+boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
+boss.onDefeated = () => {
+  hud.banner('WARDEN FELLED', 'The deep wood exhales');
+};
 world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
 };
@@ -75,6 +84,8 @@ engine.addSystem({
     weather.update(dt, elapsed);
     world.update(dt, elapsed, weather, player.position);
 
+    // Finisher: F when the Warden is broken
+    if (boss.finisherReady && engine.input.wasPressed('KeyF')) boss.startFinisher();
     envTimer += dt;
     if (envTimer > 6) {
       envTimer = 0;

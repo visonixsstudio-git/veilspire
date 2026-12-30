@@ -40,6 +40,21 @@ export class HUD {
           background: radial-gradient(ellipse at center, transparent 55%, rgba(180,20,20,0.55) 100%);
           transition: opacity 0.08s ease-in; }
         .slot.cooling { opacity: 0.35; }
+        #bossbar { position: absolute; left: 50%; top: 84px; transform: translateX(-50%);
+          width: min(560px, 60vw); display: none; text-align: center; }
+        #bossbar .bname { color: #e8dcc0; font-size: 14px; letter-spacing: 6px;
+          font-variant: small-caps; margin-bottom: 6px; text-shadow: 0 0 14px rgba(0,0,0,0.8); }
+        #bossbar .btrack { height: 13px; border-radius: 7px; background: rgba(10,8,12,0.8);
+          border: 1px solid rgba(220,200,170,0.45); overflow: hidden; }
+        #bossbar .bfill { height: 100%; width: 100%; transition: width 0.25s ease-out;
+          background: linear-gradient(180deg, #7fe8c0, #2a9f78); }
+        #bossbar.phase2 .bfill { background: linear-gradient(180deg, #ff9a6a, #c9402a); }
+        #bossbar .bphase { color: #ffb98a; font-size: 11.5px; letter-spacing: 3px; margin-top: 5px;
+          min-height: 14px; }
+        #finisher { position: absolute; left: 50%; top: 52%; transform: translateX(-50%);
+          color: #fff0c8; font-size: 26px; letter-spacing: 9px; display: none;
+          text-shadow: 0 0 24px rgba(255,190,90,0.95); animation: fpulse 1.1s ease-in-out infinite; }
+        @keyframes fpulse { 0%,100% { opacity: 0.65; } 50% { opacity: 1; } }
         #toast { position: absolute; right: 28px; top: 96px; color: #e8f0fa; font-size: 13.5px;
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
@@ -92,6 +107,10 @@ export class HUD {
         <div class="ttrack"><div class="tfill"></div></div>
         <div class="tstate"></div></div>
       <div id="banner"><div class="btitle"></div><div class="bsub"></div></div>
+      <div id="bossbar"><div class="bname">THE HOLLOW WARDEN</div>
+        <div class="btrack"><div class="bfill"></div></div>
+        <div class="bphase"></div></div>
+      <div id="finisher">F — END IT</div>
       <div id="toast"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
@@ -119,6 +138,11 @@ export class HUD {
     this.bannerTitle = el.querySelector('#banner .btitle');
     this.bannerSub = el.querySelector('#banner .bsub');
     this.toastEl = el.querySelector('#toast');
+    this.bossBar = el.querySelector('#bossbar');
+    this.bossFill = el.querySelector('#bossbar .bfill');
+    this.bossPhase = el.querySelector('#bossbar .bphase');
+    this.finisherEl = el.querySelector('#finisher');
+    this.boss = null; // wired in main
     this.camera = null; // wired in main for reticle projection
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
@@ -161,6 +185,18 @@ export class HUD {
       this.vignette.style.opacity = 0;
     }
 
+    const b = this.boss;
+    const bossActive = b && !b.removed && b.state !== 'dormant';
+    this.bossBar.style.display = bossActive ? 'block' : 'none';
+    if (bossActive) {
+      this.bossFill.style.width = `${b.healthFrac * 100}%`;
+      this.bossBar.classList.toggle('phase2', b.phase === 2);
+      this.bossPhase.textContent = b.finisherReady ? 'BROKEN'
+        : b.phase === 2 ? 'ENRAGED — SECOND PHASE' : '';
+    }
+    this.finisherEl.style.display =
+      b && b.finisherReady && !b.finisherPlaying && !b.dead ? 'block' : 'none';
+
     this.flightBadge.style.opacity = this.player.flying ? '0.9' : '0';
 
     if (this.spells) {
@@ -173,7 +209,8 @@ export class HUD {
       const t = this.spells.lockTarget;
       const onScreen = t && !t.dead && this.camera && this._projectTarget(t);
       this.lockonEl.style.display = onScreen ? 'block' : 'none';
-      const plate = onScreen;
+      // The boss carries its own banner; a second bar would just be noise
+      const plate = onScreen && !t.isBoss;
       this.targetEl.style.display = plate ? 'block' : 'none';
       if (onScreen) {
         const v = this._targetPos;

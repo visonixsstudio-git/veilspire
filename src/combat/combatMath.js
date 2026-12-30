@@ -1,7 +1,49 @@
-// Pure combat math shared by wisps and golems.
+// Pure combat math shared by wisps, golems, and the Hollow Warden.
 
 export function heavyArmourMul(frozenTimer, base = 0.55) {
   return frozenTimer > 0 ? 1 : base;
+}
+
+export function bossArmourMul(frozenTimer) {
+  return heavyArmourMul(frozenTimer, 0.7);
+}
+
+export function resolveBossHit(state, damage) {
+  if (state.dead || state.finisherPlaying) {
+    return {
+      ...state,
+      applied: 0,
+      enteredPhaseTwo: false,
+      openedFinisher: false,
+    };
+  }
+  const applied = damage * bossArmourMul(state.frozenTimer);
+  const hp = state.hp - applied;
+  let phase = state.phase;
+  let finisherReady = state.finisherReady;
+  let nextState = state.state;
+  let enteredPhaseTwo = false;
+  let openedFinisher = false;
+
+  if (phase === 1 && hp <= state.maxHp * 0.5) {
+    phase = 2;
+    enteredPhaseTwo = true;
+  }
+  if (!finisherReady && hp <= state.maxHp * 0.08) {
+    finisherReady = true;
+    nextState = 'kneel';
+    openedFinisher = true;
+  }
+  return {
+    ...state,
+    hp,
+    phase,
+    finisherReady,
+    state: nextState,
+    applied,
+    enteredPhaseTwo,
+    openedFinisher,
+  };
 }
 
 export function resolveGolemHit(state, damage) {
@@ -52,4 +94,8 @@ export function flankWaypoint(
 
 export function burnDps(isGolemOrBoss) {
   return isGolemOrBoss ? 5 : 8;
+}
+
+export function canStartFinisher(finisherReady, finisherPlaying, dead) {
+  return !!(finisherReady && !finisherPlaying && !dead);
 }
