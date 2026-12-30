@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { WizardModel } from './WizardModel.js';
 import {
-  SWIM_LEVEL_OFFSET, shouldStartSwim,
-  canStartClimb, shouldMantle, shouldReleaseAtGround,
+  SWIM_LEVEL_OFFSET, shouldStartSwim, canToggleFlight,
+  canStartClimb, shouldMantle, shouldReleaseAtGround, locomotionMode,
 } from './moveModes.js';
 
 // Third-person character controller: walk/sprint/jump/dodge with gravity,
@@ -11,6 +11,8 @@ import {
 const WALK_SPEED = 4.2;
 const RUN_SPEED = 8.6;
 const SWIM_SPEED = 3.0;
+const FLY_SPEED = 15.5;
+const FLY_VERT = 8.0;
 const ACCEL = 28;
 const JUMP_V = 8.5;
 const GRAVITY = 24;
@@ -30,7 +32,7 @@ export class Player {
     this.input = input;
     this.camera = camera;
 
-    this.model = new WizardModel();
+    this.model = new WizardModel({}, { broom: true });
     scene.add(this.model.root);
 
     this.position = new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z);
@@ -43,6 +45,8 @@ export class Player {
     this.dodgeDir = new THREE.Vector3();
     this.radius = 0.42;
     this.height = 1.75;
+    this.flying = false;
+    this.flightLockout = 0; // seconds until you can take off again
 
     this._moveDir = new THREE.Vector3();
     this._fwd = new THREE.Vector3();
@@ -122,6 +126,7 @@ export class Player {
       }
     } else if (input.wasPressed('Space')
         && canStartClimb({
+          flying: this.flying,
           swimming: this.swimming,
           climbTimer: this.climbTimer,
         })) {
@@ -133,11 +138,26 @@ export class Player {
       }
     }
 
+    // Magical flight: G toggles. Cancels swim/dodge, disables gravity.
+    if (this.flightLockout > 0) this.flightLockout -= dt;
+    if (input.wasPressed('KeyG')
+        && canToggleFlight(this.flying, this.flightLockout)) {
+      this.flying = !this.flying;
+      if (this.flying) {
+        this.swimming = false;
+        this.dodgeTimer = 0;
+        this.velocity.y = 4.5; // little kick off the ground
+        this.audio?.castWhoosh(0.5);
+        this.onBroomSummoned?.();
+      }
+    }
+
     // Swim detection: deep water underfoot and body at/below the surface
     const ground = this.world.groundHeight(this.position.x, this.position.z, this.position.y);
     const waterLevel = this.world.waterLevel;
     const deepWater = ground < waterLevel - 1.1;
     if (shouldStartSwim({
+      flying: this.flying,
       swimming: this.swimming,
       groundY: ground,
       waterLevel,
@@ -152,7 +172,8 @@ export class Player {
     const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
     const m = this.mods;
     const targetSpeed = hasInput
-      ? (this.swimming ? SWIM_SPEED
+      ? (this.flying ? FLY_SPEED * (m?.flightSpeed ?? 1) * (sprinting ? 1.45 : 1)
+        : this.swimming ? SWIM_SPEED
         : sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED)
       : 0;
 
@@ -187,8 +208,12 @@ export class Player {
       }
     }
 
-    // Gravity + jump (buoyancy while swimming)
-    if (this.swimming) {
+    // Gravity + jump (buoyancy while swimming, free vertical while flying)
+    if (this.flying) {
+      const up = (input.isDown('Space') ? 1 : 0) - (input.isDown('ControlLeft') || input.isDown('KeyZ') ? 1 : 0);
+      this.velocity.y = THREE.MathUtils.lerp(this.velocity.y, up * FLY_VERT, 1 - Math.exp(-6 * dt));
+      this.coyoteTimer = 0;
+    } else if (this.swimming) {
       const targetY = this.world.waterLevel - SWIM_LEVEL_OFFSET;
       this.velocity.y = (targetY - this.position.y) * 6;
       this.coyoteTimer = 0;
@@ -214,7 +239,19 @@ export class Player {
 
     // Terrain (recompute after collision push-out)
     const groundNow = this.world.groundHeight(this.position.x, this.position.z, this.position.y);
-    if (!this.swimming) {
+    if (this.flying) {
+      // Land when settling onto the ground; never sink through it
+      if (this.position.y <= groundNow + 0.05) {
+        this.position.y = groundNow;
+        if (this.velocity.y <= 0.1) {
+          this.flying = false;
+          this.grounded = true;
+          this.velocity.y = 0;
+          this.audio?.footstep(this.position);
+        }
+      }
+      this.grounded = false;
+    } else if (!this.swimming) {
       if (this.position.y <= groundNow + 0.02) {
         this.position.y = groundNow;
         if (this.velocity.y < 0) this.velocity.y = 0;
@@ -240,7 +277,8 @@ export class Player {
       this._lastStride = stridePhase;
     }
     let mode = 'idle';
-    if (this.swimming) mode = 'swim';
+    if (this.flying) mode = 'fly';
+    else if (this.swimming) mode = 'swim';
     else if (this.isDodging) mode = 'dodge';
     else if (!this.grounded) mode = 'air';
     else if (hSpeed > 0.3) mode = 'move';
@@ -274,5 +312,15 @@ export class Player {
       return { nx: -dx / len, nz: -dz / len, topY: b.max.y };
     }
     return null;
+  }
+
+  get moveMode() {
+    return locomotionMode({
+      climbing: this.climbing,
+      flying: this.flying,
+      swimming: this.swimming,
+      grounded: this.grounded,
+      dodgeTimer: this.dodgeTimer,
+    });
   }
 }

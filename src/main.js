@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
 import { Weather } from './world/Weather.js';
@@ -38,6 +39,12 @@ engine.addSystem({
   },
   lateUpdate(dt) {
     camera.update(dt);
+    // Flight widens the lens for a sense of speed
+    const wantFov = player.flying ? 68 : 55;
+    if (Math.abs(engine.camera.fov - wantFov) > 0.05) {
+      engine.camera.fov = THREE.MathUtils.lerp(engine.camera.fov, wantFov, 1 - Math.exp(-3 * dt));
+      engine.camera.updateProjectionMatrix();
+    }
     // Underwater: deep teal fog swallows the view
     if (engine.camera.position.y < world.waterLevel) {
       engine.scene.fog.color.setHex(0x0d3540);

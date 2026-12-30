@@ -7,14 +7,18 @@ export function isDeepWater(groundY, waterLevel) {
 }
 
 export function shouldStartSwim({
-  swimming, groundY, waterLevel, y,
+  flying, swimming, groundY, waterLevel, y,
 }) {
-  if (swimming || !isDeepWater(groundY, waterLevel)) return false;
+  if (flying || swimming || !isDeepWater(groundY, waterLevel)) return false;
   return y < waterLevel - SWIM_LEVEL_OFFSET + 0.05;
 }
 
-export function canStartClimb({ swimming, climbTimer }) {
-  return !swimming && (climbTimer ?? 0) <= 0;
+export function canToggleFlight(flying, flightLockout) {
+  return flying || flightLockout <= 0;
+}
+
+export function canStartClimb({ flying, swimming, climbTimer }) {
+  return !flying && !swimming && (climbTimer ?? 0) <= 0;
 }
 
 export function shouldMantle(y, topY) {
@@ -23,4 +27,15 @@ export function shouldMantle(y, topY) {
 
 export function shouldReleaseAtGround(wantDown, y, groundY) {
   return !!(wantDown && y <= groundY + 0.05);
+}
+
+export function locomotionMode({
+  climbing, flying, swimming, grounded, dodgeTimer,
+}) {
+  if (climbing) return 'climb';
+  if (flying) return 'fly';
+  if (swimming) return 'swim';
+  if ((dodgeTimer ?? 0) > 0) return 'dodge';
+  if (!grounded) return 'air';
+  return 'ground';
 }
