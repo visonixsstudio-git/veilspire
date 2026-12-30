@@ -35,8 +35,22 @@ export function playerMarkerRotation(facing) {
 }
 
 export class Minimap {
-  constructor(container, { player }) {
+  constructor(container, {
+    player, worldState, quests, npcs, enemies, boss, caches, collectibles, cavern,
+  }) {
     this.player = player;
+    this.worldState = worldState;
+    this.quests = quests;
+    this.npcs = npcs;
+    this.enemies = enemies;
+    this.boss = boss;
+    this.caches = caches;
+    this.collectibles = collectibles;
+    this.cavern = cavern;
+    this._objectiveTimer = 0;
+    this._worldMarkerTimer = 0;
+    this._objectiveKey = '';
+    this._worldMarkers = new Map();
 
     const el = document.createElement('section');
     el.id = 'minimap';
@@ -143,6 +157,126 @@ export class Minimap {
           border-radius: 50%;
           background: #effaff;
         }
+        #minimap .objective-marker {
+          position: absolute;
+          z-index: 3;
+          width: 17px;
+          height: 17px;
+          transform: translate(-50%, -50%) rotate(45deg);
+          border: 2px solid #f0ca78;
+          border-radius: 3px 3px 9px 3px;
+          background: rgba(63, 43, 12, 0.78);
+          box-shadow: 0 0 0 3px rgba(210, 173, 99, 0.16), 0 0 14px rgba(240, 202, 120, 0.78);
+          animation: objective-pulse 1.8s ease-in-out infinite;
+        }
+        #minimap .world-marker {
+          position: absolute;
+          z-index: 2;
+          transform: translate(-50%, -50%);
+          box-sizing: border-box;
+        }
+        #minimap .side-marker {
+          width: 12px;
+          height: 12px;
+          transform: translate(-50%, -50%) rotate(45deg);
+          border: 2px solid #bca4ff;
+          background: rgba(70, 48, 118, 0.48);
+          box-shadow: 0 0 8px rgba(188, 164, 255, 0.65);
+        }
+        #minimap .treasure-marker {
+          width: 7px;
+          height: 7px;
+          transform: translate(-50%, -50%) rotate(45deg);
+          border: 1px solid #d9fbff;
+          background: #63d8e8;
+          box-shadow: 0 0 7px rgba(99, 216, 232, 0.92);
+        }
+        #minimap .enemy-marker {
+          width: 7px;
+          height: 7px;
+          border: 1px solid #ffd0c8;
+          border-radius: 50%;
+          background: #ef6b58;
+          box-shadow: 0 0 7px rgba(239, 107, 88, 0.88);
+        }
+        #minimap .enemy-marker.boss {
+          width: 11px;
+          height: 11px;
+          border-width: 2px;
+          background: #b92f25;
+          box-shadow: 0 0 11px rgba(239, 82, 64, 0.98);
+        }
+        #minimap .objective-marker::after {
+          content: '';
+          position: absolute;
+          inset: 4px;
+          border-radius: 50%;
+          background: #fff1bf;
+        }
+        @keyframes objective-pulse {
+          0%, 100% { box-shadow: 0 0 0 3px rgba(210, 173, 99, 0.12), 0 0 10px rgba(240, 202, 120, 0.58); }
+          50% { box-shadow: 0 0 0 7px rgba(210, 173, 99, 0.03), 0 0 18px rgba(240, 202, 120, 0.94); }
+        }
+        #minimap .map-foot {
+          margin-top: 7px;
+          padding: 7px 10px 8px;
+          border: 1px solid rgba(190, 210, 235, 0.26);
+          border-radius: 8px;
+          background: rgba(8, 12, 22, 0.70);
+          line-height: 1.25;
+        }
+        #minimap .objective-kicker {
+          color: #d2ad63;
+          font-size: 8px;
+          letter-spacing: 2px;
+          margin-bottom: 3px;
+        }
+        #minimap .objective-name {
+          overflow: hidden;
+          color: #eef3f9;
+          font-size: 11px;
+          letter-spacing: 0.45px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        #minimap .objective-distance {
+          color: rgba(190, 214, 235, 0.78);
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 9px;
+          letter-spacing: 1px;
+          margin-top: 3px;
+        }
+        #minimap.complete .objective-kicker { color: #8ae4c0; }
+        #minimap.complete .objective-distance { display: none; }
+        #minimap .map-legend {
+          display: grid;
+          grid-template-columns: repeat(3, max-content);
+          justify-content: center;
+          gap: 5px 10px;
+          margin-top: 7px;
+          color: rgba(220, 230, 240, 0.76);
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 7.5px;
+          letter-spacing: 0.7px;
+        }
+        #minimap .legend-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          white-space: nowrap;
+        }
+        #minimap .legend-swatch {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--swatch);
+          box-shadow: 0 0 5px color-mix(in srgb, var(--swatch) 75%, transparent);
+        }
+        #minimap .legend-item.side .legend-swatch,
+        #minimap .legend-item.treasure .legend-swatch {
+          border-radius: 1px;
+          transform: rotate(45deg);
+        }
         @media (max-width: 780px), (max-height: 620px) {
           #minimap { top: 72px; right: 18px; width: 150px; }
           #minimap .map-surface { width: 150px; height: 150px; }
@@ -165,13 +299,32 @@ export class Minimap {
         </svg>
         <div class="map-grid"></div>
         <div class="landmarks"></div>
+        <div class="world-markers"></div>
+        <div class="objective-marker" aria-hidden="true"></div>
         <div class="player-marker" aria-hidden="true"></div>
+      </div>
+      <div class="map-foot" aria-live="polite">
+        <div class="objective-kicker">MAIN OBJECTIVE</div>
+        <div class="objective-name"></div>
+        <div class="objective-distance"></div>
+      </div>
+      <div class="map-legend" aria-label="Map marker legend">
+        <span class="legend-item" data-short="Y"><i class="legend-swatch" style="--swatch:#9fdcff"></i>YOU</span>
+        <span class="legend-item" data-short="M"><i class="legend-swatch" style="--swatch:#f0ca78"></i>MAIN</span>
+        <span class="legend-item side" data-short="S"><i class="legend-swatch" style="--swatch:#bca4ff"></i>SIDE</span>
+        <span class="legend-item treasure" data-short="T"><i class="legend-swatch" style="--swatch:#63d8e8"></i>TREASURE</span>
+        <span class="legend-item" data-short="E"><i class="legend-swatch" style="--swatch:#ef6b58"></i>ENEMY</span>
       </div>
     `;
     container.appendChild(el);
 
     this.el = el;
     this.playerMarker = el.querySelector('.player-marker');
+    this.objectiveMarker = el.querySelector('.objective-marker');
+    this.objectiveKicker = el.querySelector('.objective-kicker');
+    this.objectiveName = el.querySelector('.objective-name');
+    this.objectiveDistance = el.querySelector('.objective-distance');
+    this.worldMarkersEl = el.querySelector('.world-markers');
 
     const landmarksEl = el.querySelector('.landmarks');
     for (const landmark of LANDMARKS) {
@@ -183,12 +336,181 @@ export class Minimap {
       setMapPosition(marker, landmark.x, landmark.z);
       landmarksEl.appendChild(marker);
     }
+    this._syncWorldMarkers();
   }
 
-  update() {
+  update(dt = 1 / 60) {
     const { x, z } = this.player.position;
     setMapPosition(this.playerMarker, x, z);
     const rotation = playerMarkerRotation(this.player.facing);
     this.playerMarker.style.setProperty('--player-rotation', `${rotation.toFixed(1)}deg`);
+
+    this._worldMarkerTimer -= dt;
+    if (this._worldMarkerTimer <= 0) {
+      this._worldMarkerTimer = 0.24;
+      this._syncWorldMarkers();
+    }
+
+    this._objectiveTimer -= dt;
+    if (this._objectiveTimer > 0) return;
+    this._objectiveTimer = 0.12;
+
+    const objective = this._mainObjective();
+    if (!objective) {
+      this.objectiveMarker.style.display = 'none';
+      this.el.classList.add('complete');
+      this.objectiveKicker.textContent = 'MAIN STORY';
+      this.objectiveName.textContent = 'Complete';
+      this._objectiveKey = 'complete';
+      return;
+    }
+
+    this.el.classList.remove('complete');
+    this.objectiveKicker.textContent = 'MAIN OBJECTIVE';
+    this.objectiveMarker.style.display = 'block';
+    setMapPosition(this.objectiveMarker, objective.x, objective.z);
+    this.objectiveName.textContent = objective.label;
+    this.objectiveDistance.textContent =
+      `${Math.round(Math.hypot(objective.x - x, objective.z - z))} m`;
+    this.objectiveMarker.title = objective.label;
+    this._objectiveKey = objective.key;
+  }
+
+  _syncWorldMarkers() {
+    const markers = [
+      { key: 'side-mirefall', kind: 'side', label: 'Side event · Mirefall', ...VILLAGE },
+      { key: 'side-cavern', kind: 'side', label: 'Side event · Crystal Cavern', ...CAVERN },
+    ];
+
+    for (const cache of this.caches?.caches ?? []) {
+      markers.push({
+        key: `treasure-cache-${cache.id}`,
+        kind: 'treasure',
+        label: 'Treasure cache',
+        x: cache.pos.x,
+        z: cache.pos.z,
+      });
+    }
+    if (this.cavern && !this.cavern.looted) {
+      markers.push({
+        key: 'treasure-cavern-chest',
+        kind: 'treasure',
+        label: 'Warded chest',
+        x: this.cavern.chestPos.x,
+        z: this.cavern.chestPos.z,
+      });
+    }
+    for (const shard of this.collectibles?.shards ?? []) {
+      markers.push({
+        key: `treasure-shard-${shard.uuid}`,
+        kind: 'treasure',
+        label: 'Aether shard',
+        x: shard.position.x,
+        z: shard.position.z,
+      });
+    }
+    for (const enemy of this.enemies?.enemies ?? []) {
+      if (enemy.dead || enemy.removed) continue;
+      markers.push({
+        key: `enemy-${enemy.group?.uuid ?? `${enemy.position.x}:${enemy.position.z}`}`,
+        kind: 'enemy',
+        boss: !!enemy.isBoss,
+        label: enemy.isBoss ? 'The Hollow Warden'
+          : enemy.isGolem ? 'Stone golem' : 'Wisp fiend',
+        x: enemy.position.x,
+        z: enemy.position.z,
+      });
+    }
+    for (const npc of this.npcs?.npcs ?? []) {
+      if (npc.dead || npc.removed || npc.mood !== 'hostile') continue;
+      markers.push({
+        key: `enemy-npc-${npc.model?.root?.uuid ?? `${npc.position.x}:${npc.position.z}`}`,
+        kind: 'enemy',
+        label: `Hostile · ${npc.displayName}`,
+        x: npc.position.x,
+        z: npc.position.z,
+      });
+    }
+
+    const visible = new Set();
+    for (const item of markers) {
+      visible.add(item.key);
+      let marker = this._worldMarkers.get(item.key);
+      if (!marker) {
+        marker = document.createElement('div');
+        this.worldMarkersEl.appendChild(marker);
+        this._worldMarkers.set(item.key, marker);
+      }
+      marker.className = `world-marker ${item.kind}-marker${item.boss ? ' boss' : ''}`;
+      marker.title = item.label;
+      marker.setAttribute('aria-label', item.label);
+      setMapPosition(marker, item.x, item.z);
+    }
+    for (const [key, marker] of this._worldMarkers) {
+      if (visible.has(key)) continue;
+      marker.remove();
+      this._worldMarkers.delete(key);
+    }
+  }
+
+  _professor(label, key) {
+    const p = this.npcs.professor;
+    if (!p || p.dead) return null;
+    return { label, key, x: p.position.x, z: p.position.z };
+  }
+
+  _mainObjective() {
+    const ws = this.worldState;
+    const quest = this.quests;
+
+    if (!ws.has('questAccepted')) {
+      return this._professor('Meet Professor Maelis', 'meet-maelis');
+    }
+
+    if (quest.state === 'active') {
+      let closest = null;
+      let bestDistance = Infinity;
+      for (const enemy of this.enemies.enemies) {
+        if (enemy.dead || enemy.removed || enemy.isGolem || enemy.isBoss) continue;
+        const distance = enemy.position.distanceToSquared(this.player.position);
+        if (distance < bestDistance) {
+          closest = enemy;
+          bestDistance = distance;
+        }
+      }
+      if (closest) {
+        return {
+          label: `Cull the wisps · ${quest.kills}/${quest.required}`,
+          key: `cull-${quest.kills}`,
+          x: closest.position.x,
+          z: closest.position.z,
+        };
+      }
+    }
+
+    if (!ws.has('questDone')) {
+      return this._professor('Return to Professor Maelis', 'cull-return');
+    }
+    if (!ws.has('ringQuest')) {
+      return this._professor('Ask about the old ring', 'ring-offer');
+    }
+    if (!ws.has('ringAwakened')) {
+      return { label: 'Awaken the Sunken Ring', key: 'ring', x: RUINS.x, z: RUINS.z };
+    }
+    if (!ws.has('ringReported')) {
+      return this._professor('Report the awakened ring', 'ring-return');
+    }
+    if (!ws.has('bossFelled')) {
+      return {
+        label: 'Face the Hollow Warden',
+        key: 'warden',
+        x: BOSS_ARENA.x,
+        z: BOSS_ARENA.z,
+      };
+    }
+    if (!ws.has('wardenReported')) {
+      return this._professor('Report the Warden’s fall', 'warden-return');
+    }
+    return null;
   }
 }

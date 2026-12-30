@@ -146,7 +146,10 @@ progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
 const quests = new QuestSystem(container, player, npcs, engine.input);
 dialogue.ctx.quests = quests; // the tree drives the objective tracker
-const minimap = new Minimap(container, { player });
+const minimap = new Minimap(container, {
+  player, worldState, quests, npcs, enemies, boss,
+  caches, collectibles, cavern: world.cavern,
+});
 quests.onReward = (xp) => {
   progression.addXp(xp, 'quest');
   karma.praise(18, 'quest');
