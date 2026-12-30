@@ -23,6 +23,10 @@ export class SpellSystem {
     this.wardRaisedAt = -99;
     this.COUNTER_WINDOW = 0.32;
     this.onCounter = null;
+    // Veilbreak: charges from damage dealt and taken
+    this.ult = 0;
+    this.ultMax = 100;
+    this.ultActive = 0;
 
     this.bolts = [];
     this.cooldown = 0;
@@ -116,6 +120,7 @@ export class SpellSystem {
     this.spawnBurst(point, 34, 8, 0xfff0b0, 0.9);
     this.onShake?.(0.24);
     this.audio?.impact(0.9, point);
+    this.addUlt(14);
     // Reflect: send it back as a fast bolt aimed at whoever threw it
     if (sourceEnemy && !sourceEnemy.dead) {
       const dir = sourceEnemy.position.clone().sub(point).normalize();
@@ -142,6 +147,44 @@ export class SpellSystem {
   // Every damaging spell asks here who it caught
   _hits(point, radius) {
     return this.enemies?.queryHits(point, radius) ?? [];
+  }
+
+  addUlt(n) {
+    if (this.ultActive > 0) return;
+    this.ult = Math.min(this.ultMax, this.ult + n);
+  }
+
+  // Veilbreak: a rift that stuns and shatters everything near the caster
+  castUltimate() {
+    if (this.ult < this.ultMax || this.ultActive > 0) return false;
+    this.ult = 0;
+    this.ultActive = 1.9;
+    this.player.model.triggerCast();
+    this.onShake?.(0.7);
+    this.audio?.impact(1.9, this.player.position);
+    this.audio?.castWhoosh(0.35, this.player.position);
+
+    const origin = this.player.position.clone();
+    origin.y += 0.4;
+    this.addScorch(origin, 7.5);
+    for (let ring = 0; ring < 4; ring++) {
+      this.spawnBurst(origin, 60, 7 + ring * 4, ring % 2 ? 0xc9a6ff : 0x9fd8ff, 1.3);
+    }
+    const flare = new THREE.PointLight(0xb090ff, 90, 46, 2);
+    flare.position.copy(origin).setY(origin.y + 2);
+    this.scene.add(flare);
+    this._ultFlare = flare;
+
+    if (this.enemies) {
+      for (const e of this._hits(origin, 18)) {
+        const dir = e.position.clone().sub(origin).normalize();
+        e.takeHit(140, dir, 16);
+        e.applyFreeze?.(2.2);   // the rift locks them in place
+        e.staggerTimer = Math.max(e.staggerTimer ?? 0, 1.2);
+      }
+    }
+    this.world.classroom?.hitDummies(origin, 14, false);
+    return true;
   }
 
   addScorch(pos, radius = 1.4) {
@@ -399,6 +442,18 @@ export class SpellSystem {
 
   update(dt) {
     this._clock = (this._clock ?? 0) + dt;
+    if (this.ultActive > 0) {
+      this.ultActive -= dt;
+      if (this._ultFlare) {
+        this._ultFlare.intensity = Math.max(0, this.ultActive / 1.9) * 90;
+        if (this.ultActive <= 0) {
+          this.scene.remove(this._ultFlare);
+          this._ultFlare.dispose();
+          this._ultFlare = null;
+        }
+      }
+    }
+    if (this.input.wasPressed('KeyT')) this.castUltimate();
     this.cooldown -= dt;
     this.pushCooldown -= dt;
     this.emberCooldown -= dt;
@@ -478,6 +533,7 @@ export class SpellSystem {
           const base = b.reflected ? 70 : 28;
           targets[0].takeHit(
             base * (this.player.mods?.boltDamage ?? 1), dir, b.reflected ? 14 : 8);
+          this.addUlt(b.reflected ? 6 : 4);
           this.spawnBurst(p, 20, 6, 0xc06aff);
           hit = true;
         }

@@ -44,6 +44,8 @@ world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
 };
 
+// Finisher cinematic: slow-motion orbit around the killing blow
+const cinematic = { active: false, t: 0 };
 let trailTimer = 0;
 
 // The broom arrives in a scatter of sparks rather than blinking into being
@@ -75,8 +77,13 @@ world.sky.refreshEnvironment(engine.renderer);
 
 engine.addSystem({
   update(rawDt, elapsed) {
+    // Slow-mo during the finisher, easing back to normal as it ends
     let dt = rawDt;
-    if (parrySlow > 0) {
+    if (cinematic.active) {
+      cinematic.t += rawDt;
+      dt = rawDt * (cinematic.t < 2.4 ? 0.32 : 1);
+      if (cinematic.t > 4.2) cinematic.active = false;
+    } else if (parrySlow > 0) {
       parrySlow -= rawDt;
       dt = rawDt * 0.35; // the parry beat
     }
@@ -84,8 +91,12 @@ engine.addSystem({
     weather.update(dt, elapsed);
     world.update(dt, elapsed, weather, player.position);
 
-    // Finisher: F when the Warden is broken
-    if (boss.finisherReady && engine.input.wasPressed('KeyF')) boss.startFinisher();
+    // Finisher: F when the Warden is broken triggers the cinematic
+    if (boss.finisherReady && !boss.finisherPlaying && !boss.dead &&
+        engine.input.wasPressed('KeyF') && boss.startFinisher()) {
+      cinematic.t = 0;
+      cinematic.active = true;
+    }
     envTimer += dt;
     if (envTimer > 6) {
       envTimer = 0;
@@ -114,6 +125,21 @@ engine.addSystem({
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
   },
   lateUpdate(dt) {
+    // Cinematic camera: slow orbit framing the Warden and the player
+    if (cinematic.active) {
+      const t = cinematic.t;
+      const focus = boss.position.clone().setY(boss.position.y + 3.2);
+      const ang = Math.atan2(player.position.x - boss.position.x,
+        player.position.z - boss.position.z) + t * 0.42;
+      const radius = 15 - Math.min(t, 2.4) * 3.4;
+      engine.camera.position.set(
+        focus.x + Math.sin(ang) * radius,
+        focus.y + 3.4 + Math.sin(t * 0.7) * 0.8,
+        focus.z + Math.cos(ang) * radius);
+      engine.camera.lookAt(focus);
+      hud.update(dt);
+      return;
+    }
     camera.lockTarget = spells.lockTarget;
     camera.update(dt);
     if (shake > 0.001) {

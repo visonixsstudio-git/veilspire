@@ -22,6 +22,13 @@ export class HUD {
         .bar .fill { height: 100%; border-radius: 6px; transition: width 0.15s ease-out; }
         #hp .fill { background: linear-gradient(180deg, #ff7a6b, #c93a2e); width: 100%; }
         #mp .fill { background: linear-gradient(180deg, #7fc0ff, #2e63c9); width: 100%; }
+        #ult { position: relative; height: 9px; }
+        #ult .fill { background: linear-gradient(180deg, #d5b3ff, #7a45cf); width: 0%; }
+        #ult.ready { box-shadow: 0 0 14px rgba(190,140,255,0.85); border-color: rgba(220,190,255,0.9); }
+        #ult.ready .fill { background: linear-gradient(180deg, #f0e0ff, #a061ff); }
+        #ult .ready { position: absolute; left: 0; top: -17px; font-size: 10px; letter-spacing: 2.5px;
+          color: #e0c8ff; opacity: 0; transition: opacity 0.3s; }
+        #ult.ready .ready { opacity: 1; }
         #counterflash { position: absolute; left: 50%; top: 44%; transform: translateX(-50%);
           color: #fff0b0; font-size: 30px; letter-spacing: 10px; opacity: 0;
           text-shadow: 0 0 26px rgba(255,220,120,0.95); transition: opacity 0.25s; }
@@ -92,6 +99,7 @@ export class HUD {
       <div id="bars">
         <div class="bar" id="hp"><div class="fill"></div></div>
         <div class="bar" id="mp"><div class="fill"></div></div>
+        <div class="bar" id="ult"><div class="fill"></div><div class="ready">T — VEILBREAK</div></div>
       </div>
       <div id="counterflash">PARRY</div>
       <div id="spells">
@@ -119,6 +127,8 @@ export class HUD {
     container.appendChild(el);
     this.hpFill = el.querySelector('#hp .fill');
     this.mpFill = el.querySelector('#mp .fill');
+    this.ultBar = el.querySelector('#ult');
+    this.ultFill = el.querySelector('#ult .fill');
     this.counterFlash = el.querySelector('#counterflash');
     this._counterTimer = 0;
     this.clock = el.querySelector('#clock');
@@ -171,6 +181,11 @@ export class HUD {
     const mm = Math.floor((t - hh) * 60);
     this.clock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 
+    if (this.spells) {
+      const frac = this.spells.ult / this.spells.ultMax;
+      this.ultFill.style.width = `${frac * 100}%`;
+      this.ultBar.classList.toggle('ready', frac >= 1 && this.spells.ultActive <= 0);
+    }
     if (this._counterTimer > 0) {
       this._counterTimer -= dt;
       this.counterFlash.style.opacity = Math.min(1, this._counterTimer * 2.2);

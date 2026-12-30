@@ -506,9 +506,11 @@ export class EnemyManager {
         if (!this.spells.tryCounter(hitPoint, null, null)) {
           this.spells.wardFlash();
           this.player.mana = Math.max(0, this.player.mana - 14);
+          this.spells.addUlt(6);
         }
       } else {
         this.player.takeDamage(20);
+        this.spells.addUlt(10);
       }
     }
   }
@@ -552,12 +554,14 @@ export class EnemyManager {
             this.spells.wardFlash();
             this.spells.spawnBurst(p, 16, 5, 0x7fb8ff);
             this.player.mana = Math.max(0, this.player.mana - 6);
+            this.spells.addUlt(4);
           }
           done = true;
         } else if (toPlayer < 0.9) {
           this.player.takeDamage(9);
           this.spells.spawnBurst(p, 14, 5, 0xc06aff);
           this.spells.onShake?.(0.22);
+          this.spells.addUlt(8);
           done = true;
         }
       }
