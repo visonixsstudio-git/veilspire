@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-// DOM-based HUD: health/mana orbs, spell slots, crosshair and time-of-day.
+// DOM-based HUD: health/mana orbs, spell slots, crosshair, time-of-day,
+// and a controls hint that fades after first input.
 
 export class HUD {
   constructor(container, player, sky, spells = null) {
@@ -40,6 +41,20 @@ export class HUD {
         .slot .key { font-size: 10px; opacity: 0.7; margin-top: 3px; letter-spacing: 0.5px; }
         #clock { position: absolute; top: 20px; right: 28px; color: rgba(225,235,250,0.85);
           font-size: 15px; letter-spacing: 1.5px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+        #hint { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%);
+          color: rgba(230,240,255,0.9); background: rgba(8,12,22,0.55); padding: 10px 22px; border-radius: 10px;
+          font-size: 14px; letter-spacing: 0.4px; border: 1px solid rgba(180,200,230,0.25);
+          transition: opacity 0.25s ease; text-align: center; line-height: 1.7; }
+        /* The controls live behind this, so it has to stay clickable even
+           though the rest of the HUD lets the mouse through to the game. */
+        #helpbtn { position: absolute; top: 16px; right: 92px; width: 27px; height: 27px;
+          border-radius: 50%; border: 1px solid rgba(190,210,235,0.45);
+          background: rgba(8,12,22,0.6); color: rgba(225,235,250,0.9);
+          font-size: 15px; line-height: 25px; text-align: center; cursor: pointer;
+          pointer-events: auto; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+        #helpbtn:hover { background: rgba(30,44,70,0.85); border-color: rgba(220,235,255,0.8); }
+        #helpbtn.on { background: rgba(60,90,140,0.9); border-color: rgba(230,242,255,0.95);
+          color: #fff; }
         #title { position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
           color: rgba(235,242,252,0.92); font-size: 26px; letter-spacing: 10px; font-variant: small-caps;
           text-shadow: 0 2px 14px rgba(80,140,220,0.5); }
@@ -135,6 +150,7 @@ export class HUD {
         #karma.outlawed .kstanding { color: #ff6a4a; animation: fpulse 1.6s ease-in-out infinite; }
       </style>
       <div id="title">veilspire</div>
+      <div id="helpbtn" title="Controls">?</div>
       <div id="crosshair"></div>
       <div id="bars">
         <div class="bar" id="hp"><div class="fill"></div></div>
@@ -177,6 +193,11 @@ export class HUD {
       <div id="clock">17:12</div>
       <div id="shards"><span class="glyph">◆</span><span class="count">0 / 0</span></div>
       <div id="flightbadge">✦ FLIGHT</div>
+      <div id="hint">Click to enter &nbsp;·&nbsp; WASD / arrow keys move · Shift sprint · Space jump · Q dodge · G fly<br/>
+        <b>Z</b> or LMB bolt · <b>X</b> or RMB ward · E push · R ember · C frost · V levitate<br/>
+        Tab lock-on · F interact · I character · 1/2 potions · <b>T</b> Veilbreak<br/>
+        <b>B</b> Oathlight (kept clean) · <b>N</b> Bloodtithe (earned in blood)<br/>
+        Ward at the last instant to <b>parry</b> and reflect · mouse look (camera auto-follows)</div>
     `;
     container.appendChild(el);
     this.hpFill = el.querySelector('#hp .fill');
@@ -186,6 +207,7 @@ export class HUD {
     this.counterFlash = el.querySelector('#counterflash');
     this._counterTimer = 0;
     this.clock = el.querySelector('#clock');
+    this.hint = el.querySelector('#hint');
     this.vignette = el.querySelector('#vignette');
     this.slotPush = el.querySelector('#slot-push');
     this.slotEmber = el.querySelector('#slot-ember');
@@ -226,6 +248,56 @@ export class HUD {
     this.camera = null; // wired in main for reticle projection
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
+
+    // The controls sheet is a toggle on the '?' button rather than something
+    // that fades away on its own — once it is gone you need a way back to it.
+    // It still opens on first load and steps aside as soon as you start
+    // playing, so the first thing on screen is not a wall of key bindings.
+    this.helpBtn = el.querySelector('#helpbtn');
+    this._helpOpen = true;
+    this.helpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleHelp();
+    });
+    this._applyHelp();
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement && this._helpOpen && !this._helpPinned) {
+        setTimeout(() => { if (!this._helpPinned) this.toggleHelp(false); }, 3500);
+      }
+    });
+
+    if (document.documentElement.classList.contains('touch-ui')
+        || 'ontouchstart' in window
+        || (navigator.maxTouchPoints || 0) > 0) {
+      this.hint.innerHTML =
+        'Touch controls · left stick move · right swipe look<br/>' +
+        '<b>bolt</b> / <b>ward</b> / jump / dodge on the right · spells along the bottom<br/>' +
+        'use = interact · lock · fly · potions on the left';
+      this.hint.style.bottom =
+        'max(120px, calc(env(safe-area-inset-bottom) + 100px))';
+      this.hint.style.maxWidth = '92vw';
+      this.hint.style.fontSize = '13px';
+      this.hint.style.pointerEvents = 'none';
+      const dismiss = () => {
+        if (!this._helpPinned && this._helpOpen) this.toggleHelp(false);
+      };
+      window.addEventListener('touchstart', dismiss, { once: true, passive: true });
+    }
+  }
+
+  // force: true/false to set explicitly, omitted to flip
+  toggleHelp(force) {
+    this._helpOpen = force ?? !this._helpOpen;
+    if (force === undefined) this._helpPinned = true; // the player asked for it
+    this._applyHelp();
+    return this._helpOpen;
+  }
+
+  _applyHelp() {
+    this.hint.style.opacity = this._helpOpen ? '1' : '0';
+    this.hint.style.display = this._helpOpen ? 'block' : 'none';
+    this.helpBtn.classList.toggle('on', this._helpOpen);
   }
 
   banner(title, sub = '') {
