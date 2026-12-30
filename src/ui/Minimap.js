@@ -38,7 +38,7 @@ export function playerMarkerRotation(facing) {
 
 export class Minimap {
   constructor(container, {
-    player, quests, npcs, enemies, caches, collectibles, plants, cavern,
+    player, quests, npcs, enemies, caches, collectibles, plants, cavern, cairns,
   }) {
     this.player = player;
     this.quests = quests;
@@ -48,6 +48,7 @@ export class Minimap {
     this.collectibles = collectibles;
     this.plants = plants;
     this.cavern = cavern;
+    this.cairns = cairns;
     this._objectiveTimer = 0;
     this._worldMarkerTimer = 0;
     this._worldMarkers = new Map();

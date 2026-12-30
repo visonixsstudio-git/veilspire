@@ -1,3 +1,4 @@
+import { GEAR } from '../systems/Equipment.js';
 import { ITEMS } from '../systems/Inventory.js';
 import { CreaturePages } from './CreaturePages.js';
 import { make } from './dom.js';
@@ -12,6 +13,7 @@ export function describeReward(reward) {
   if (reward.xp) parts.push(`${reward.xp} XP`);
   if (reward.mana) parts.push(`+${reward.mana} max mana`);
   for (const [id, n] of Object.entries(reward.items ?? {})) parts.push(`${ITEMS[id].name} ×${n}`);
+  if (reward.gear) parts.push(GEAR[reward.gear].name);
   return parts.join('  ·  ');
 }
 

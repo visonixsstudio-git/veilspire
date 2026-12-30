@@ -38,6 +38,19 @@ describe('Where to go next', () => {
     assert.equal(next.at, professor.position);
   });
 
+  it('points at the nearest cairn that is still cold', () => {
+    const { quests, world } = setup();
+    world.cairns = {
+      all: [
+        { lit: true, position: { x: 4, z: 0 } },
+        { lit: false, position: { x: 90, z: 0 } },
+        { lit: false, position: { x: 30, z: 0 } },
+      ],
+    };
+    quests.accept('firstfires');
+    assert.equal(whereNext(quests, npcs, world, HERE).at.x, 30);
+  });
+
   it('points at the nearest living enemy of the right kind', () => {
     const { quests, world } = setup();
     quests.accept('cull');

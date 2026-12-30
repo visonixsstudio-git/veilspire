@@ -229,7 +229,7 @@ cairns.onLit = (cairn) => {
 const quests = new QuestLog(QUESTS, {
   worldState,
   inventory,
-  found: { shard: () => collectibles.collected, cache: () => caches.found },
+  found: { shard: () => collectibles.collected, cache: () => caches.found, cairn: () => cairns.lit },
 });
 player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
@@ -242,7 +242,7 @@ bestiary.onLearned = (kind) => hud.toast(`You know more about the ${KINDS[kind].
 const journal = new JournalPanel(container, quests, npcs, engine.input, bestiary);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
-  caches, collectibles, plants, cavern: world.cavern,
+  caches, collectibles, plants, cavern: world.cavern, cairns,
 });
 // Every system has read its part of the save by now, so the player can be put
 // back with the health and mana those parts add up to
@@ -275,6 +275,7 @@ quests.onFinished = (quest) => {
   }
   if (reward.crowns) inventory.addCrowns(reward.crowns);
   for (const [id, n] of Object.entries(reward.items ?? {})) inventory.add(id, n);
+  if (reward.gear) equipment.grant(reward.gear);
   if (reward.virtue) karma.praise(reward.virtue, 'quest');
   if (reward.xp) progression.addXp(reward.xp, 'quest');
   autosave.mark();

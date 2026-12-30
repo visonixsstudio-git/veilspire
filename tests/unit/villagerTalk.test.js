@@ -1,6 +1,7 @@
 import '../setup-localstorage.js';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { GEAR } from '../../src/systems/Equipment.js';
 import { ITEMS } from '../../src/systems/Inventory.js';
 import { DialogueRunner } from '../../src/systems/DialogueTree.js';
 import { QuestLog } from '../../src/quests/QuestLog.js';
@@ -13,7 +14,8 @@ const person = (id) => [MERCHANT, ...VILLAGERS].find((v) => v.id === id);
 
 function setup() {
   const slots = {};
-  const worldState = { flags: {}, has: () => false };
+  const flags = {};
+  const worldState = { flags, has: (f) => !!flags[f], set: (f) => { flags[f] = true; } };
   const quests = new QuestLog(QUESTS, {
     worldState,
     inventory: { count: (id) => slots[id] ?? 0, remove: (id, n) => { slots[id] -= n; } },
@@ -58,6 +60,23 @@ describe('Talking to villagers', () => {
     assert.equal(quests.status('remedy'), 'available');
   });
 
+  it('carries a question from one brother to the other', () => {
+    const { quests, talkTo, say } = setup();
+    assert.ok(!talkTo('fenn').some((label) => label.includes('net')));
+    talkTo('ivo');
+    say('from down below');
+    say('happen to be passing');
+    talkTo('fenn');
+    say('Who had the net');
+    assert.equal(quests.status('brothers'), 'ready');
+    talkTo('ivo');
+    say('you had the net');
+    assert.equal(quests.status('brothers'), 'done');
+    const later = talkTo('fenn');
+    assert.ok(later.includes('Has your brother been?'));
+    assert.ok(!later.some((label) => label.includes('the net')));
+  });
+
   it('still lets Bramwell trade', () => {
     const { talkTo, say } = setup();
     let trading = false;
@@ -78,6 +97,7 @@ describe('Quest data', () => {
       assert.ok(quest.returnText && quest.summary, quest.id);
       for (const other of quest.after ?? []) assert.ok(ids.has(other), quest.id);
       for (const id of Object.keys(quest.reward.items ?? {})) assert.ok(ITEMS[id], quest.id);
+      if (quest.reward.gear) assert.ok(GEAR[quest.reward.gear]?.found, quest.id);
       for (const goal of quest.goals) {
         assert.ok(goal.text, quest.id);
         if (goal.type === 'bring') assert.ok(ITEMS[goal.item], quest.id);
