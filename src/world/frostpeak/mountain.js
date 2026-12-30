@@ -14,8 +14,8 @@ export const TRAIL = [
 export const SHELVES = {
   den: { x: -420, z: -296, r: 13, y: 70 },
   watch: { x: -408, z: -376, r: 12, y: 106 },
-  highrest: { x: -338, z: -372, r: 22, y: 70 },
-  tarn: { x: -448, z: -450, r: 27, y: 104 },
+  highrest: { x: -338, z: -372, r: 25, y: 70 },
+  tarn: { x: -448, z: -450, r: 28, y: 104 },
   summit: { x: -480, z: -338, r: 17, y: 150 },
 };
 
@@ -38,7 +38,7 @@ function smoothstep(v, from, to) {
   return t * t * (3 - 2 * t);
 }
 
-const reachesInto = (x, z) => x < EDGE_X && z < EDGE_Z;
+export const reachesInto = (x, z) => x < EDGE_X && z < EDGE_Z;
 
 // The nearest point of one stretch of trail: how far off, and how high it runs
 function toStretch(i, x, z) {

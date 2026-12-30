@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fbm2D, ridgedFbm2D } from '../util/noise.js';
-import { TRAIL, distanceToTrail, frostAt, shapeMountain } from './frostpeak/mountain.js';
+import { TRAIL, distanceToTrail, frostAt, reachesInto, shapeMountain } from './frostpeak/mountain.js';
 
 // Heightfield terrain around the academy. Height sampling is a pure function
 // so gameplay code (player collision, prop scattering) can query it anywhere.
@@ -10,8 +10,37 @@ const SEGMENTS = 256;
 const CASTLE_PLATEAU = { x: 0, z: -120, radius: 95, height: 26 };
 const LAKE = { x: 210, z: 150, radius: 130, depth: 10 };
 
+// Frostpeak is steep enough for the difference between the hills and the flat
+// triangles they are drawn with to swallow a boot, so there the triangles count.
 export function terrainHeight(x, z) {
-  return shapeMountain(x, z, valleyHeight(x, z));
+  return reachesInto(x, z) ? drawnHeight(x, z) : valleyHeight(x, z);
+}
+
+// Heights at the corners of those triangles, worked out as they are needed
+const corners = new Float32Array((SEGMENTS + 1) ** 2).fill(NaN);
+
+function cornerHeight(ix, iz) {
+  const i = iz * (SEGMENTS + 1) + ix;
+  if (Number.isNaN(corners[i])) {
+    const x = (ix / SEGMENTS - 0.5) * SIZE, z = (iz / SEGMENTS - 0.5) * SIZE;
+    corners[i] = shapeMountain(x, z, valleyHeight(x, z));
+  }
+  return corners[i];
+}
+
+// The ground exactly as it is drawn
+export function drawnHeight(x, z) {
+  const grid = (v) => Math.max(0, Math.min(SEGMENTS - 0.001, (v / SIZE + 0.5) * SEGMENTS));
+  const gx = grid(x), gz = grid(z);
+  const ix = Math.floor(gx), iz = Math.floor(gz);
+  const fx = gx - ix, fz = gz - iz;
+  const east = cornerHeight(ix + 1, iz), south = cornerHeight(ix, iz + 1);
+  if (fx + fz <= 1) {
+    const corner = cornerHeight(ix, iz);
+    return corner + (east - corner) * fx + (south - corner) * fz;
+  }
+  const corner = cornerHeight(ix + 1, iz + 1);
+  return corner + (south - corner) * (1 - fx) + (east - corner) * (1 - fz);
 }
 
 // The land as it lay before Frostpeak was cut into it
@@ -172,24 +201,6 @@ float tNoise(vec2 p) {
     if (this._shader) this._shader.uniforms.uSnow.value = s;
   }
 
-  // The ground as it is drawn: flat triangles between samples a few metres
-  // apart, which on a slope is not quite what terrainHeight says
-  drawnHeight(x, z) {
-    const cell = SIZE / SEGMENTS;
-    const gx = (x + SIZE / 2) / cell, gz = (z + SIZE / 2) / cell;
-    const ix = Math.floor(gx), iz = Math.floor(gz);
-    const fx = gx - ix, fz = gz - iz;
-    const pos = this.mesh.geometry.attributes.position;
-    const at = (cx, cz) => pos.getY(cz * (SEGMENTS + 1) + cx);
-    const east = at(ix + 1, iz), south = at(ix, iz + 1);
-    if (fx + fz <= 1) {
-      const corner = at(ix, iz);
-      return corner + (east - corner) * fx + (south - corner) * fz;
-    }
-    const corner = at(ix + 1, iz + 1);
-    return corner + (south - corner) * (1 - fx) + (east - corner) * (1 - fz);
-  }
-
   // A ribbon laid over the ground along a line of points, curving through them
   // and fading out at the sides. `colorAt` paints it as it goes.
   buildPathRibbon(points, colorAt) {
@@ -208,7 +219,7 @@ float tNoise(vec2 p) {
       [-1, -0.55, 0.55, 1].forEach((side, column) => {
         const off = side * (1.7 + wear);
         const x = at.x - along.z * off, z = at.z + along.x * off;
-        const y = this.drawnHeight(x, z);
+        const y = drawnHeight(x, z);
         positions.push(x, y + 0.06, z);
         const { r, g, b } = colorAt(x, z, y, tint);
         colors.push(r, g, b, Math.abs(side) === 1 ? 0 : 0.85);

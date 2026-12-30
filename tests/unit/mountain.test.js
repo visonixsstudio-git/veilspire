@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { terrainHeight, valleyHeight } from '../../src/world/Terrain.js';
+import { drawnHeight, terrainHeight, valleyHeight } from '../../src/world/Terrain.js';
 import { poleSpots } from '../../src/world/frostpeak/Slopes.js';
 import {
   SHELVES, SUMMIT, TRAIL, distanceToTrail, frostAt, isReshaped,
@@ -30,6 +30,15 @@ describe('Frostpeak', () => {
       }
     }
     assert.ok(distanceToTrail(SUMMIT.x, SUMMIT.z) < SUMMIT.r);
+  });
+
+  it('is walked on exactly where it is drawn', () => {
+    for (let i = 0; i < 200; i++) {
+      const x = -300 - (i * 37) % 260, z = -200 - (i * 53) % 330;
+      assert.equal(terrainHeight(x, z), drawnHeight(x, z));
+    }
+    // and nowhere else is the difference worth noticing
+    assert.ok(Math.abs(drawnHeight(150, 245) - terrainHeight(150, 245)) < 0.3);
   });
 
   it('is level where things are built', () => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
-import { CASTLE_PLATEAU } from './world/Terrain.js';
+import { CASTLE_PLATEAU, drawnHeight } from './world/Terrain.js';
 import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
@@ -193,7 +193,7 @@ warmth.onStage = (stage, colder) => {
   if (stage === 'frozen') hud.banner('FREEZING', 'Light a fire, or get down off the mountain');
 };
 const slumber = new Slumber(container);
-const footprints = new Footprints(engine.scene, (x, z) => world.terrain.drawnHeight(x, z));
+const footprints = new Footprints(engine.scene, drawnHeight);
 player.onStep = (surface) => {
   if (surface === 'snow') footprints.add(player.position, player.facing);
 };
