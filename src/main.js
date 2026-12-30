@@ -10,6 +10,7 @@ import { HUD } from './ui/HUD.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
 import { Progression } from './systems/Progression.js';
+import { Inventory } from './systems/Inventory.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -35,6 +36,8 @@ const boss = new HollowWarden(engine.scene, world, spells, enemies);
 enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
 hud.boss = boss;
 const progression = new Progression(player);
+const inventory = new Inventory(player);
+inventory.onMessage = (msg) => hud.toast(msg);
 hud.progression = progression;
 
 // XP flows from every source of accomplishment
@@ -48,6 +51,7 @@ boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
 boss.onDefeated = () => {
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
   progression.addXp(600, 'boss');
+  inventory.add('aetherDust', 3);
 };
 world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
@@ -55,6 +59,10 @@ world.settlements.onSolved = () => {
 };
 enemies.onEnemyKilled = (enemy) => {
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
+  // Reagent drops feed the brewing loop
+  if (enemy?.isGolem) inventory.add('aetherDust', 1);
+  else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
+  inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
 };
 
 // Finisher cinematic: slow-motion orbit around the killing blow
@@ -104,12 +112,28 @@ engine.addSystem({
     weather.update(dt, elapsed);
     world.update(dt, elapsed, weather, player.position);
 
+    // Chest: F to open when standing close, showers reagents and a potion
+    const cav = world.cavern;
+    const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
+    hud.setPrompt(nearChest ? 'F — open the warded chest' : null);
+    if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
+      inventory.add('emberCap', 3);
+      inventory.add('frostLeaf', 3);
+      inventory.add('aetherDust', 2);
+      inventory.add('healPotion', 1);
+      progression.addXp(120, 'chest');
+      spells.spawnBurst(cav.chestPos.clone().setY(cav.chestPos.y + 1), 40, 5, 0xffd27a, 1.1);
+      hud.banner('WARDED CHEST', 'Reagents and a draught within');
+    }
     // Finisher: F when the Warden is broken triggers the cinematic
     if (boss.finisherReady && !boss.finisherPlaying && !boss.dead &&
         engine.input.wasPressed('KeyF') && boss.startFinisher()) {
       cinematic.t = 0;
       cinematic.active = true;
     }
+    // Quick-drink: 1 and 2 use the first two potions carried
+    if (engine.input.wasPressed('Digit1')) inventory.use(inventory.potions()[0]);
+    if (engine.input.wasPressed('Digit2')) inventory.use(inventory.potions()[1]);
     envTimer += dt;
     if (envTimer > 6) {
       envTimer = 0;

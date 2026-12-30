@@ -66,6 +66,10 @@ export class HUD {
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
           border: 1px solid rgba(190,210,235,0.25); }
+        #prompt { position: absolute; left: 50%; bottom: 165px; transform: translateX(-50%);
+          color: #e8f0fa; background: rgba(10,14,24,0.7); padding: 8px 18px; border-radius: 8px;
+          font-size: 15px; border: 1px solid rgba(190,210,235,0.3); display: none;
+          letter-spacing: 0.5px; }
         #levelbadge { position: absolute; left: 28px; bottom: 66px; color: #ffd27a;
           font-size: 13px; letter-spacing: 3px; text-shadow: 0 0 10px rgba(255,190,90,0.5); }
         #banner { position: absolute; left: 50%; top: 38%; transform: translateX(-50%);
@@ -127,6 +131,7 @@ export class HUD {
         <div class="bphase"></div></div>
       <div id="finisher">F — END IT</div>
       <div id="toast"></div>
+      <div id="prompt"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
       <div id="flightbadge">✦ FLIGHT</div>
@@ -158,6 +163,7 @@ export class HUD {
     this.bannerSub = el.querySelector('#banner .bsub');
     this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
+    this.promptEl = el.querySelector('#prompt');
     this.bossBar = el.querySelector('#bossbar');
     this.bossFill = el.querySelector('#bossbar .bfill');
     this.bossPhase = el.querySelector('#bossbar .bphase');
@@ -181,6 +187,11 @@ export class HUD {
     this.toastEl.style.opacity = '1';
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => { this.toastEl.style.opacity = '0'; }, 2200);
+  }
+
+  setPrompt(text) {
+    this.promptEl.style.display = text ? 'block' : 'none';
+    if (text) this.promptEl.textContent = text;
   }
 
   floatXp(amount) {
