@@ -140,7 +140,7 @@ export class World {
     return maxDist;
   }
 
-  update(dt, elapsed, playerPos = null) {
+  update(dt, elapsed, weather = null, playerPos = null) {
     // Indoor factor eases fog/sun down inside the great hall
     if (playerPos) {
       const inside = (this.castle.isInsideHall(playerPos) || this.cavern.isInside(playerPos)
@@ -148,7 +148,7 @@ export class World {
       this._interior = THREE.MathUtils.lerp(this._interior ?? 0, inside, 1 - Math.exp(-3 * dt));
       this.sky.interiorFactor = this._interior;
     }
-    this.sky.update(dt, elapsed);
+    this.sky.update(dt, elapsed, weather);
     this.vegetation.update(dt, elapsed, playerPos);
     this.water.update(dt, elapsed);
     this.castle.update(dt, elapsed, playerPos);
@@ -156,6 +156,11 @@ export class World {
     this.cavern.update(dt, elapsed, playerPos);
     this.classroom.update(dt, elapsed, playerPos);
     this.stair.update(dt, elapsed);
+    if (weather) {
+      this.terrain.setWetness(weather.wetness);
+      this.terrain.setSnow(weather.snowCover);
+      this.vegetation.setSnow(weather.snowCover);
+    }
     // Window glow at night
     const night = 1 - THREE.MathUtils.smoothstep(this.sky.sunElevation ?? 1, -0.12, 0.15);
     this.castle.setNightAmount(night);
