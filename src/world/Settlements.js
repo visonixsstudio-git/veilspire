@@ -271,6 +271,13 @@ export class Settlements {
     this.onSolved = null;
   }
 
+  // Put the ring back the way a returning player left it, without the fanfare
+  restoreSolved() {
+    for (const b of this.braziers) b.lit = true;
+    this.solved = true;
+    this.vaultOpen = 1;
+  }
+
   // Fire magic landing near a brazier lights it
   igniteAt(point, radius = 3.2) {
     if (this.solved) return false;

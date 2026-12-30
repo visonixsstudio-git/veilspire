@@ -107,7 +107,8 @@ plants.onHarvest = (node) => {
   hud.toast(`Gathered ${node.itemId === 'emberCap' ? 'Ember Cap' : 'Frost Leaf'}`);
 };
 const boss = new HollowWarden(engine.scene, world, spells, enemies);
-enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
+if (worldState.has('bossFelled')) boss.retire();
+else enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
 hud.boss = boss;
 const progression = new Progression(player);
 const inventory = new Inventory(player);
@@ -167,6 +168,9 @@ boss.onDefeated = () => {
   inventory.add('aetherDust', 3);
   worldState.set('bossFelled');
 };
+// What the player has already done to the world stays done
+if (worldState.has('ringAwakened')) world.settlements.restoreSolved();
+if (worldState.has('chestLooted')) world.cavern.restoreLooted();
 world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
   progression.addXp(200, 'puzzle');
@@ -177,7 +181,7 @@ enemies.onEnemyKilled = (enemy) => {
   quests.onEnemyKilled();
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
   karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
-  worldState.wispsSlain++;
+  worldState.recordKill();
   // Reagent drops feed the brewing loop
   if (enemy?.isGolem) inventory.add('aetherDust', 1);
   else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
@@ -331,6 +335,7 @@ engine.addSystem({
       npcs.converse(speaker);
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
+      worldState.set('chestLooted');
       inventory.add('emberCap', 3);
       inventory.add('frostLeaf', 3);
       inventory.add('aetherDust', 2);

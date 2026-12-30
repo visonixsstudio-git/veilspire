@@ -21,13 +21,23 @@ export const RECIPES = [
   { id: 'manaPotion', name: 'Wellspring Tonic', needs: { frostLeaf: 2, aetherDust: 1 } },
 ];
 
+const SAVE_KEY = 'veilspire.satchel.v1';
+
 export class Inventory {
   constructor(player) {
     this.player = player;
     this.slots = {};
-    this.crowns = 60; // a small purse to start
+    this._crowns = 60; // a small purse to start
     this.onChange = null;
     this.onMessage = null;
+    this.load();
+  }
+
+  // The shop changes the purse directly, so saving hangs off the setter
+  get crowns() { return this._crowns; }
+  set crowns(n) {
+    this._crowns = n;
+    this.save();
   }
 
   addCrowns(n) {
@@ -40,6 +50,7 @@ export class Inventory {
   add(id, n = 1) {
     if (!ITEMS[id]) return;
     this.slots[id] = this.count(id) + n;
+    this.save();
     this.onChange?.();
     this.onMessage?.(`${ITEMS[id].name} ×${n}`);
   }
@@ -48,6 +59,7 @@ export class Inventory {
     if (this.count(id) < n) return false;
     this.slots[id] -= n;
     if (this.slots[id] <= 0) delete this.slots[id];
+    this.save();
     this.onChange?.();
     return true;
   }
@@ -75,5 +87,25 @@ export class Inventory {
   // Ordered list of potions for the quick-use keys
   potions() {
     return Object.keys(this.slots).filter((id) => ITEMS[id]?.kind === 'potion');
+  }
+
+  save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        crowns: this._crowns, slots: this.slots,
+      }));
+    } catch { /* storage unavailable */ }
+  }
+
+  load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
+      if (!d) return;
+      if (Number.isFinite(d.crowns)) this._crowns = Math.max(0, d.crowns);
+      // Drop anything this version of the game no longer knows about
+      for (const [id, n] of Object.entries(d.slots ?? {})) {
+        if (ITEMS[id] && Number.isInteger(n) && n > 0) this.slots[id] = n;
+      }
+    } catch { /* corrupt save */ }
   }
 }

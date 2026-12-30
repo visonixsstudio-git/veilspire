@@ -205,12 +205,12 @@ export const MAELIS_TREE = {
       {
         label: 'A lore stone. It is still glowing.',
         next: 'ringReward',
-        effect: (c) => { c.worldState.ringHonest = true; },
+        effect: (c) => { c.worldState.set('ringHonest', true); },
       },
       {
         label: 'Nothing worth carrying back.',
         next: 'ringRewardLie',
-        effect: (c) => { c.worldState.ringHonest = false; },
+        effect: (c) => { c.worldState.set('ringHonest', false); },
       },
     ],
   },

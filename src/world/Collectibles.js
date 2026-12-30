@@ -14,6 +14,8 @@ const SHARD_SPOTS = [
   [330, 120, 1.4], [-320, -140, 1.4],
 ];
 
+const SAVE_KEY = 'veilspire.shards.v1';
+
 export class Collectibles {
   constructor(scene, world, player, spells, audio) {
     this.scene = scene;
@@ -21,7 +23,12 @@ export class Collectibles {
     this.player = player;
     this.spells = spells;
     this.audio = audio;
-    this.collected = 0;
+    // Which shards are gone, and the mana they were worth when picked up
+    this.found = new Set();
+    this.manaGained = 0;
+    this._load();
+    player.maxMana += this.manaGained;
+    this.collected = this.found.size;
     this.total = SHARD_SPOTS.length;
     this.shards = [];
     this.onCollect = null;
@@ -36,7 +43,8 @@ export class Collectibles {
     });
     this.mat = mat;
 
-    for (const [x, z, h] of SHARD_SPOTS) {
+    for (const [index, [x, z, h]] of SHARD_SPOTS.entries()) {
+      if (this.found.has(index)) continue;
       const g = new THREE.Group();
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
@@ -57,7 +65,7 @@ export class Collectibles {
 
       const y = world.groundHeight(x, z) + h;
       g.position.set(x, y, z);
-      g.userData = { baseY: y, phase: rng() * Math.PI * 2, mesh, halo, light };
+      g.userData = { index, baseY: y, phase: rng() * Math.PI * 2, mesh, halo, light };
       scene.add(g);
       this.shards.push(g);
     }
@@ -79,13 +87,34 @@ export class Collectibles {
         this.spells.spawnBurst(s.position, 40, 6, 0x8ae4ff, 1.1);
         this.spells.onShake?.(0.08);
         this.audio?.castWhoosh(2.0);
-        this.player.maxMana += this.player.mods?.shardMana ?? 5;
+        const gain = this.player.mods?.shardMana ?? 5;
+        this.manaGained += gain;
+        this.player.maxMana += gain;
         this.player.mana = this.player.maxMana;
         this.scene.remove(s);
         this.shards.splice(i, 1);
-        this.collected++;
+        this.found.add(u.index);
+        this.collected = this.found.size;
+        this._save();
         this.onCollect?.(this.collected, this.total);
       }
     }
+  }
+
+  _save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        found: [...this.found], mana: this.manaGained,
+      }));
+    } catch { /* storage unavailable */ }
+  }
+
+  _load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
+      if (!d) return;
+      this.found = new Set((d.found ?? []).filter((i) => i >= 0 && i < SHARD_SPOTS.length));
+      this.manaGained = d.mana ?? 0;
+    } catch { /* corrupt save */ }
   }
 }

@@ -195,6 +195,14 @@ export class Cavern {
     return d < CAVERN.r + 2 && pos.y < this.floorY + 11 && pos.y > this.floorY - 3;
   }
 
+  // Put the chest back the way a returning player left it
+  restoreLooted() {
+    this.looted = true;
+    this.chestOpen = 1;
+    this.chestLid.rotation.x = -1.9;
+    this.chestGlow.intensity = 0;
+  }
+
   open() {
     if (this.looted) return false;
     this.looted = true;
