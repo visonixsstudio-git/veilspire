@@ -7,6 +7,7 @@ import { Water } from './Water.js';
 import { Settlements } from './Settlements.js';
 import { Cavern, CAVERN } from './Cavern.js';
 import { Classroom, MovingStair } from './Classroom.js';
+import { Frostpeak } from './frostpeak/Frostpeak.js';
 import { resolveCapsuleColliders, ledgeHeight } from '../util/collisionMath.js';
 
 // Aggregates all world content and provides collision queries for gameplay.
@@ -33,11 +34,12 @@ export class World {
       ],
       [...this.settlements.clearings, { x: CAVERN.x, z: CAVERN.z, r: CAVERN.r + 14 }]);
     this.water = new Water(scene);
+    this.frostpeak = new Frostpeak(scene);
 
     this.colliders = [
       ...this.castle.colliders, ...this.settlements.colliders,
       ...this.cavern.colliders, ...this.classroom.colliders,
-      ...this.vegetation.colliders,
+      ...this.vegetation.colliders, ...this.frostpeak.colliders,
     ];
     // Spatial hash for colliders so per-frame queries stay cheap.
     this.cellSize = 24;
@@ -156,6 +158,7 @@ export class World {
     this.cavern.update(dt, elapsed, playerPos);
     this.classroom.update(dt, elapsed, playerPos);
     this.stair.update(dt, elapsed);
+    this.frostpeak.update(dt, elapsed, playerPos, weather);
     if (weather) {
       this.terrain.setWetness(weather.wetness);
       this.terrain.setSnow(weather.snowCover);

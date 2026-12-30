@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { terrainHeight, valleyHeight } from '../../src/world/Terrain.js';
+import { poleSpots } from '../../src/world/frostpeak/Slopes.js';
 import {
   SHELVES, SUMMIT, TRAIL, distanceToTrail, frostAt, isReshaped,
 } from '../../src/world/frostpeak/mountain.js';
@@ -38,6 +39,19 @@ describe('Frostpeak', () => {
         const h = terrainHeight(x + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7);
         assert.ok(Math.abs(h - middle) < 1.6, `${name}: ${h - middle}`);
       }
+    }
+  });
+
+  it('is marked all the way to the summit, beside the trail and not on it', () => {
+    const poles = poleSpots(16);
+    assert.ok(poles.length > 20);
+    for (const { x, z } of poles) {
+      const d = distanceToTrail(x, z);
+      assert.ok(d > 1.4 && d < 4, `${d}`);
+    }
+    for (let i = 1; i < poles.length; i++) {
+      const gap = Math.hypot(poles[i].x - poles[i - 1].x, poles[i].z - poles[i - 1].z);
+      assert.ok(gap < 20, `${gap}`);
     }
   });
 
