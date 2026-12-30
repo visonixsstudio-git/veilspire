@@ -197,6 +197,20 @@ profiler.onTierChange = (t) => {
 };
 profiler.applyTier(engine.renderer, engine.bloom); // honour the starting tier
 
+// Point lights are expensive, and how expensive depends on how many are lit:
+// three.js compiles the count into every material, so a light flicking on or
+// off rebuilds the entire program cache — the old distance cull did that every
+// quarter second. Instead exactly LIGHT_POOL of them stay enabled, always the
+// nearest ones. The count never changes, so the shaders never rebuild, and the
+// ones parked far away contribute nothing anyway: every lamp here has a
+// falloff distance well under the range at which it would be swapped out.
+const LIGHT_POOL = 6;
+const allPointLights = [];
+engine.scene.traverse((o) => { if (o.isPointLight) allPointLights.push(o); });
+const lightRank = allPointLights.map((l) => ({ l, d: 0 }));
+let lightCullTimer = 0;
+const _lightPos = new THREE.Vector3();
+
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
 let trailTimer = 0;
@@ -400,12 +414,25 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
+    // Hand the light pool to whichever lamps are nearest, on a slow cadence
+    lightCullTimer -= dt;
+    if (lightCullTimer <= 0) {
+      lightCullTimer = 0.25;
+      for (const e of lightRank) {
+        e.l.getWorldPosition(_lightPos);
+        e.d = _lightPos.distanceToSquared(engine.camera.position);
+      }
+      lightRank.sort((a, b) => a.d - b.d);
+      for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
+      profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
+    }
     if (engine.input.wasPressed('F3')) profiler.toggle();
     // Pointer lock swallows clicks on the HUD, so '?' does the same job as
     // the button without having to leave the game first
     if (engine.input.wasPressed('Slash')) hud.toggleHelp();
     profiler.render({
       objects: engine.scene.children.length,
+      lights: `${profiler._litLights ?? 0}/${allPointLights.length}`,
       instanced: world.vegetation.treeLodNear.length + world.vegetation.treeLodFar.length,
       grass: world.vegetation.grass.count,
       props: props.props.filter((p) => !p.broken).length,
