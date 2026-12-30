@@ -22,17 +22,19 @@ existing game, film, book, publisher, or entertainment franchise.
 - Frostpeak, a snowbound mountain with a marked trail, squalls and a cold that
   has to be kept off: light the cairns on the way up, shelter at the lodge, and
   slide across the tarn
+- Catacombs under the old graveyard, with halls to explore, carvings to read,
+  spikes in the floor and a founders' tomb that takes some working out to open
 - Third-person exploration, swimming, flight, lock-on combat, spells, enemies,
   a boss encounter, quests, dialogue, equipment, crafting, and progression
 - Touch controls with a movement stick, swipe camera, combat buttons, safe-area
   support, and portrait/landscape phone layouts
-- North-up maps of the valley and the mountain, with color-coded markers for the
-  player, main and side objectives, unopened treasure, and living enemies
-- A quest journal, a three-part main story, and sixteen side quests from people
+- North-up maps of the valley, the mountain and the catacombs, with color-coded
+  markers for the player, main and side objectives, unopened treasure, and living enemies
+- A quest journal, a three-part main story, and twenty side quests from people
   around the valley, with notes on every creature you have met
 - Camps of the Hollow, whose archers, shieldbearers, menders and gnawling packs
-  fight together, frost hounds and rimecallers on the mountain, and spirits and
-  golems between them
+  fight together, frost hounds and rimecallers on the mountain, guards and
+  shades under the ground, and spirits and golems between them
 - Harvestable Ember Caps and Frost Leaves for the brewing loop
 - Procedurally synthesized ambience and effects
 - Three save slots with autosave, a title screen, a pause menu, settings for
