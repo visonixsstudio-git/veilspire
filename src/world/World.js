@@ -4,6 +4,7 @@ import { Terrain, terrainHeight, WATER_LEVEL } from './Terrain.js';
 import { Castle } from './Castle.js';
 import { Vegetation } from './Vegetation.js';
 import { Water } from './Water.js';
+import { Settlements } from './Settlements.js';
 import { resolveCapsuleColliders, ledgeHeight } from '../util/collisionMath.js';
 
 // Aggregates all world content and provides collision queries for gameplay.
@@ -14,11 +15,17 @@ export class World {
     this.sky = new Sky(scene);
     this.terrain = new Terrain(scene);
     this.castle = new Castle(scene);
-    this.vegetation = new Vegetation(scene, this.castle.buildingRects);
+    this.settlements = new Settlements(scene, null); // spells wired in main
+    this.vegetation = new Vegetation(scene,
+      [
+        ...this.castle.buildingRects, ...this.settlements.buildingRects,
+      ],
+      this.settlements.clearings);
     this.water = new Water(scene);
 
     this.colliders = [
-      ...this.castle.colliders, ...this.vegetation.colliders,
+      ...this.castle.colliders, ...this.settlements.colliders,
+      ...this.vegetation.colliders,
     ];
     // Spatial hash for colliders so per-frame queries stay cheap.
     this.cellSize = 24;
@@ -119,8 +126,10 @@ export class World {
     this.vegetation.update(dt, elapsed, playerPos);
     this.water.update(dt, elapsed);
     this.castle.update(dt, elapsed, playerPos);
+    this.settlements.update(dt, elapsed);
     // Window glow at night
     const night = 1 - THREE.MathUtils.smoothstep(this.sky.sunElevation ?? 1, -0.12, 0.15);
     this.castle.setNightAmount(night);
+    this.settlements.setNightAmount(night);
   }
 }
