@@ -221,6 +221,31 @@ catacombs.carvings.onRead = () => {
   autosave.mark();
 };
 
+const { lock } = catacombs;
+lock.onLit = (fire, burning) => {
+  autosave.mark();
+  audio.castWhoosh(0.5 + burning * 0.15, fire.position);
+  if (lock.ready) hud.banner('FOUR FIRES', 'Somewhere to the west, a chain goes slack');
+  else hud.toast(`The ${fire.called} holds`);
+};
+lock.onWrong = (fire) => {
+  autosave.mark();
+  audio.impact(0.9, fire.position);
+  hud.toast('Not in that order — every fire goes out');
+};
+lock.onStuck = () => {
+  audio.impact(0.5, lock.chainAt);
+  hud.toast('It gives a little, and no more');
+};
+lock.onOpened = () => {
+  worldState.set('foundersGate');
+  autosave.mark();
+  audio.impact(1.4);
+  spells.onShake?.(0.35);
+  hud.banner('THE GATE LIFTS', 'The Long Gallery is open, north of the hall');
+  progression.addXp(150, 'gate');
+};
+
 // A bed for the night. Whoever is still being chased is not going to sleep.
 const MORNING = 7;
 function sleepUntilMorning() {
@@ -638,9 +663,10 @@ engine.addSystem({
       : bed ? 'sleep until morning'
       : below ? below.offer
       : null;
-    const cold = offer || shop.open ? null : cairns.nearestCold(player.position);
+    const cold = offer || shop.open ? null : cairns.nearestCold(player.position)
+      ?? lock.nearestCold(player.position);
     hud.setPrompt(offer ? `${bindings.name('KeyF')} — ${offer}`
-      : cold ? `${bindings.name('KeyR')} — light the cairn` : null);
+      : cold ? `${bindings.name('KeyR')} — light the ${cold.called ?? 'cairn'}` : null);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
     } else if (body && engine.input.wasPressed('KeyF')) {
@@ -666,6 +692,7 @@ engine.addSystem({
       sleepUntilMorning();
     } else if (below && engine.input.wasPressed('KeyF')) {
       if (below.stair) takeStair(below.stair);
+      else if (below.chain) lock.pull();
       else dialogue.start(catacombs.carvings.read(below.carving));
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {

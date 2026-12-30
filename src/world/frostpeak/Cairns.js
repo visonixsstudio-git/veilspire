@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { terrainHeight } from '../Terrain.js';
 import { readSection, writeSection } from '../../systems/SaveStore.js';
 import { makeRng } from '../../util/noise.js';
+import { OpenFire } from '../OpenFire.js';
 import { SUMMIT } from './mountain.js';
 
 // Fire baskets on piles of stone, one at each stage of the climb. They stand
@@ -75,28 +76,14 @@ export class Cairns {
     add(new THREE.CylinderGeometry(0.4, 0.24, 0.34, 8, 1, true), IRON, [0, top + 0.24, 0]);
     add(new THREE.TorusGeometry(0.4, 0.035, 5, 14).rotateX(Math.PI / 2), IRON, [0, top + 0.42, 0]);
 
-    const fire = new THREE.Group();
-    fire.position.y = top + 0.4;
-    root.add(fire);
-    const flames = [[0.27, 0.95, 0xffb24a], [0.17, 0.62, 0xfff0b8]].map(([r, tall, color]) => {
-      const material = new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity: 0.88, depthWrite: false, toneMapped: false,
-      });
-      material.color.multiplyScalar(1.5);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(r, tall, 7).translate(0, tall / 2, 0), material);
-      fire.add(flame);
-      return flame;
-    });
-    const light = new THREE.PointLight(0xff9a48, 0, 17 * size, 2);
-    light.position.y = top + 1.2;
-    root.add(light);
+    const fire = new OpenFire(root, { y: top + 0.4, bright: 34 * size, reach: 17 * size, phase: x });
 
     this.colliders.push({
       type: 'cylinder', x, z, r: 0.95 * size, topY: y + top * size, camBlock: false,
     });
     return {
       ...data, size, position: new THREE.Vector3(x, y, z), lit, heat: lit ? 1 : 0,
-      fire, flames, light, cap,
+      fire, cap,
     };
   }
 
@@ -160,16 +147,8 @@ export class Cairns {
   update(dt, elapsed, wind, playerPos) {
     for (const cairn of this.all) {
       cairn.heat += ((cairn.lit ? 1 : 0) - cairn.heat) * (1 - Math.exp(-2.5 * dt));
-      const { heat, fire, flames, light, cap } = cairn;
-      fire.visible = heat > 0.02;
-      cap.visible = heat < 0.5; // the snow on it does not last
-      if (!fire.visible) continue;
-      flames.forEach((flame, i) => {
-        const lick = Math.sin(elapsed * (9 + i * 4) + cairn.x) * 0.12 + Math.sin(elapsed * 23) * 0.05;
-        flame.scale.set(heat, heat * (1 + lick), heat);
-        flame.rotation.set(0, elapsed * (i ? -2 : 1.4), -wind * 0.55);
-      });
-      light.intensity = heat * 34 * cairn.size * (0.9 + Math.sin(elapsed * 11 + cairn.z) * 0.1);
+      cairn.cap.visible = cairn.heat < 0.5; // the snow on it does not last
+      cairn.fire.update(cairn.heat, elapsed, wind * 0.55);
     }
     this.updateBeacon(dt, elapsed, playerPos);
   }

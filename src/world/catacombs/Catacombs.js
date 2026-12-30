@@ -3,6 +3,7 @@ import { FLOOR, STAIR, isUnderground } from './plan.js';
 import { Halls } from './Halls.js';
 import { Furnishings } from './Furnishings.js';
 import { Carvings } from './Carvings.js';
+import { FoundersLock } from './FoundersLock.js';
 import { Mason } from './Mason.js';
 
 // Everything under the graveyard, as one piece of the world. Nothing of it is
@@ -17,7 +18,8 @@ export class Catacombs {
     this.halls = new Halls(this.group);
     this.furnishings = new Furnishings(this.group);
     this.carvings = new Carvings(new Mason(this.group));
-    this.colliders = [...this.halls.colliders, ...this.furnishings.colliders];
+    this.lock = new FoundersLock(this.group);
+    this.colliders = [this.halls, this.furnishings, this.lock].flatMap((part) => part.colliders);
     scene.add(this.group);
   }
 
@@ -37,11 +39,13 @@ export class Catacombs {
       return { stair, offer: this.isInside(pos) ? 'climb back up' : 'go down into the catacombs' };
     }
     if (!this.isInside(pos)) return null;
+    if (this.lock.chainNear(pos)) return { chain: true, offer: 'pull the chain' };
     const carving = this.carvings.nearest(pos);
     return carving && { carving, offer: 'read the carving' };
   }
 
   update(dt, elapsed, playerPos) {
+    this.lock.update(dt, elapsed);
     this.group.visible = !!playerPos && this.isInside(playerPos);
     if (!this.group.visible) return;
     this.halls.update(elapsed);

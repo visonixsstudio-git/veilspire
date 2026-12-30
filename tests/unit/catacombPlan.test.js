@@ -64,7 +64,9 @@ describe('Catacomb plan', () => {
 
 describe('Catacomb furniture', () => {
   it('leaves room to walk from one end to the other', () => {
-    const { colliders } = new Catacombs(new THREE.Scene());
+    const { colliders, lock } = new Catacombs(new THREE.Scene());
+    lock.open = true;
+    lock.update(60, 0);
     const stops = ['landing', 'hall', 'westway', 'ossuary', 'vaultway', 'vault', 'vaultway', 'ossuary',
       'westway', 'hall', 'eastway', 'chapel', 'cellway', 'cells', 'cellway', 'chapel', 'eastway', 'hall',
       'gallery', 'tomb'].map((id) => inRoom(id));
