@@ -62,6 +62,20 @@ export const GEAR = {
     slot: 'robe', name: 'Highrest Furs', found: true,
     desc: 'Smells of goat. Half as much cold gets in.', coat: 0.5, robe: 0x5a4a3c, trim: 0xe0dccf,
   },
+  // The catacombs
+  wandFounder: {
+    slot: 'wand', name: 'Founder’s Wand', found: true,
+    desc: 'Older than the school. Arc Bolt +70%, mana regen +25%.',
+    boltDamage: 1.7, manaRegen: 1.25,
+  },
+  amuletLych: {
+    slot: 'amulet', name: 'Lychlight', found: true,
+    desc: 'It lit somebody home once. Ward cost −50%.', wardCost: 0.5,
+  },
+  robeShroud: {
+    slot: 'robe', name: 'Gravecloth Robes', found: true,
+    desc: 'Washed four times. Bone white with a black hem.', robe: 0x8d8674, trim: 0x23201d,
+  },
   robeThorn: {
     slot: 'robe', name: 'Thornwood Robes', found: true,
     desc: 'Bramble-dyed, still smells of the deep wood.', robe: 0x2a2118, trim: 0x9a7a3a,

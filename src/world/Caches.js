@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GEAR } from '../systems/Equipment.js';
 import { readSection, writeSection } from '../systems/SaveStore.js';
+import { inRoom } from './catacombs/plan.js';
 
 // Hidden caches: strongboxes, satchels and urns tucked into the corners of the
 // valley. Each one is hand-placed with fixed contents, so finding a particular
@@ -9,6 +10,8 @@ import { readSection, writeSection } from '../systems/SaveStore.js';
 //
 // Contents are deliberately anchored to where they are: the Warden's wand is
 // in the Warden's wood, the ward amulet is behind the ruin puzzle.
+
+const below = (room, dx, dz) => Object.values(inRoom(room, dx, dz));
 
 // [id, x, z, kind, reward, y?] — y is only given for interiors, where the
 // terrain height under the floor is not the height you can stand at.
@@ -31,6 +34,12 @@ export const CACHES = [
   ['farice', -462, -479, 'urn', { crowns: 85, items: { frostLeaf: 2, aetherDust: 1 } }],
   ['lastcairn', -488, -330, 'urn', { crowns: 150, items: { aetherDust: 3 } }],
   ['southcrag', 146, -104, 'satchel', { crowns: 90, items: { emberCap: 1, frostLeaf: 1, aetherDust: 1 } }],
+  // In the catacombs, where the owners would rather you did not
+  ['ossuary', ...below('ossuary', -12.4, 12.4), 'satchel', { crowns: 60, items: { healPotion: 1, emberCap: 2 } }],
+  ['oswin', ...below('vault', -8.6, -6.2), 'box', { crowns: 180 }],
+  ['altar', ...below('chapel', 0, 13.2), 'urn', { crowns: 75, items: { manaPotion: 1, aetherDust: 1 } }],
+  ['overdue', ...below('cells', 12.5, 5.8), 'box', { gear: 'amuletLych' }],
+  ['founders', ...below('tomb', 5, -9), 'box', { gear: 'wandFounder' }],
 ];
 
 const WOOD = new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.85 });
