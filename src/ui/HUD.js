@@ -35,6 +35,15 @@ export class HUD {
           background: radial-gradient(ellipse at center, transparent 55%, rgba(180,20,20,0.55) 100%);
           transition: opacity 0.08s ease-in; }
         .slot.cooling { opacity: 0.35; }
+        #toast { position: absolute; right: 28px; top: 96px; color: #e8f0fa; font-size: 13.5px;
+          letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
+          background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
+          border: 1px solid rgba(190,210,235,0.25); }
+        #banner { position: absolute; left: 50%; top: 38%; transform: translateX(-50%);
+          text-align: center; opacity: 0; transition: opacity 0.5s; pointer-events: none; }
+        #banner .btitle { font-size: 40px; letter-spacing: 12px; color: #ffe6b0;
+          font-variant: small-caps; text-shadow: 0 0 28px rgba(255,190,90,0.8); }
+        #banner .bsub { font-size: 14px; letter-spacing: 3px; color: #cfe0f5; margin-top: 8px; }
         #flightbadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
           color: #cfe4ff; font-size: 13px; letter-spacing: 4px; opacity: 0; transition: opacity 0.3s;
           text-shadow: 0 0 12px rgba(120,190,255,0.9); }
@@ -53,6 +62,8 @@ export class HUD {
         <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key">C</div></div>
         <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key">V</div></div>
       </div>
+      <div id="banner"><div class="btitle"></div><div class="bsub"></div></div>
+      <div id="toast"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
       <div id="flightbadge">✦ FLIGHT</div>
@@ -66,8 +77,27 @@ export class HUD {
     this.slotEmber = el.querySelector('#slot-ember');
     this.slotFrost = el.querySelector('#slot-frost');
     this.flightBadge = el.querySelector('#flightbadge');
+    this.bannerEl = el.querySelector('#banner');
+    this.bannerTitle = el.querySelector('#banner .btitle');
+    this.bannerSub = el.querySelector('#banner .bsub');
+    this.toastEl = el.querySelector('#toast');
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
+  }
+
+  banner(title, sub = '') {
+    this.bannerTitle.textContent = title;
+    this.bannerSub.textContent = sub;
+    this.bannerEl.style.opacity = '1';
+    clearTimeout(this._bannerTimer);
+    this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
+  }
+
+  toast(msg) {
+    this.toastEl.textContent = msg;
+    this.toastEl.style.opacity = '1';
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => { this.toastEl.style.opacity = '0'; }, 2200);
   }
 
   update(dt = 1 / 60) {

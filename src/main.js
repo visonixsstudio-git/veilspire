@@ -4,6 +4,7 @@ import { World } from './world/World.js';
 import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
+import { EnemyManager } from './combat/Enemies.js';
 import { HUD } from './ui/HUD.js';
 import { Weather } from './world/Weather.js';
 
@@ -15,10 +16,20 @@ const player = new Player(engine.scene, world, engine.input, engine.camera);
 const camera = new ThirdPersonCamera(engine.camera, player, world, engine.input);
 const spells = new SpellSystem(engine.scene, world, player, engine.camera, engine.input);
 const hud = new HUD(container, player, world.sky, spells);
+const enemies = new EnemyManager(engine.scene, world, player, spells, hud);
+spells.enemies = enemies;
+player.world = world; // for respawn ground lookup
 world.settlements.spells = spells; // ruin puzzle uses spell VFX/audio
 hud.camera = engine.camera;
 
+player.onRespawn = () => {
+  hud.banner('RETURNED TO THE GATE', 'Take a breath and try again');
+};
+
 const weather = new Weather(engine.scene, engine.camera);
+world.settlements.onSolved = () => {
+  hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
+};
 
 let trailTimer = 0;
 
@@ -26,6 +37,12 @@ let trailTimer = 0;
 player.onBroomSummoned = () => {
   spells.spawnBurst(player.position.clone().setY(player.position.y + 0.6),
     26, 4, 0xffd27a, 0.8);
+};
+
+// Taking a hit in the air drops you out of the sky
+player.onFlightBroken = () => {
+  hud.toast('You are thrown from the broom');
+  spells.onShake?.(0.3);
 };
 
 // Camera shake: spells feed impulses, camera system applies decay
@@ -50,6 +67,7 @@ engine.addSystem({
     }
     player.update(dt);
     spells.update(dt);
+    enemies.update(dt, elapsed); // drives the boss too — it is in the enemy list
     world.sky.setFocus(player.position);
     const elev = world.sky.sunElevation ?? 0.5;
     const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
