@@ -11,12 +11,9 @@ existing game, film, book, publisher, or entertainment franchise.
 
 ## Gameplay trailer
 
-<a href="./media/veilspire-pv-ja.mp4">
+<a href="./media/veilspire-pv-en.mp4">
   <img src="./media/veilspire-pv-poster.jpg" alt="Veilspire gameplay trailer title card" width="800">
 </a>
-
-
-[Watch in English](./media/veilspire-pv-en.mp4)
 
 ## Features
 
