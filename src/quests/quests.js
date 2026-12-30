@@ -1,6 +1,7 @@
 import { RUINS } from '../world/Settlements.js';
 import { BOSS_ARENA } from '../combat/Boss.js';
 import { MIREFALL_QUESTS } from './mirefallQuests.js';
+import { ACADEMY_QUESTS } from './academyQuests.js';
 
 // Every quest in the valley, as plain data. QuestLog keeps score, and whoever
 // `giver` names hands the quest out and takes the report at the end.
@@ -60,4 +61,5 @@ export const QUESTS = [
     returnText: 'Report the Warden’s fall',
   },
   ...MIREFALL_QUESTS,
+  ...ACADEMY_QUESTS,
 ];
