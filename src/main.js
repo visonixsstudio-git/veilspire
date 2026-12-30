@@ -16,6 +16,7 @@ import { Weather } from './world/Weather.js';
 import { frostAt } from './world/frostpeak/mountain.js';
 import { Warmth } from './systems/Warmth.js';
 import { ColdGauge } from './ui/ColdGauge.js';
+import { Slumber } from './ui/Slumber.js';
 import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
@@ -190,6 +191,26 @@ warmth.onStage = (stage, colder) => {
   if (stage === 'freezing') hud.toast('You cannot feel your hands');
   if (stage === 'frozen') hud.banner('FREEZING', 'Light a fire, or get down off the mountain');
 };
+const slumber = new Slumber(container);
+
+// A bed for the night. Whoever is still being chased is not going to sleep.
+const MORNING = 7;
+function sleepUntilMorning() {
+  const hunted = enemies.enemies.some((e) => !e.dead
+    && ['fight', 'aggro'].includes(e.state) && e.position.distanceTo(player.position) < 45);
+  if (hunted) {
+    hud.toast('Not with that outside');
+    return;
+  }
+  slumber.sleep('You sleep like a stone', () => {
+    world.sky.timeOfDay = MORNING;
+    world.sky.refreshEnvironment(engine.renderer);
+    player.health = player.maxHealth;
+    player.mana = player.maxMana;
+    warmth.reset();
+    autosave.mark();
+  }, () => hud.toast('Morning, and nothing hurts'));
+}
 cairns.onLit = (cairn) => {
   autosave.mark();
   hud.banner(cairn.name.toUpperCase(), cairn.great
@@ -368,7 +389,7 @@ const pause = new PauseMenu(container, {
   },
 });
 
-const panelOpen = () => dialogue.active || shop.open || charPanel.open || journal.open;
+const panelOpen = () => slumber.asleep || dialogue.active || shop.open || charPanel.open || journal.open;
 
 function pauseGame() {
   if (title.open || pause.open || capturing) return;
@@ -569,6 +590,8 @@ engine.addSystem({
     // Talking to a student takes priority only when nothing else is in reach
     const speaker = (nearChest || body || cache || plant || merchant || villager)
       ? null : npcs.nearestSpeaker(player.position);
+    const bed = (nearChest || body || cache || plant || professor || merchant || villager || speaker)
+      ? null : world.frostpeak.highrest.nearestBed(player.position);
     const offer = shop.open ? null
       : nearChest ? 'open the warded chest'
       : body ? 'search the body'
@@ -577,7 +600,8 @@ engine.addSystem({
       : professor ? 'speak with Professor Maelis'
       : merchant ? 'trade with Bramwell'
       : villager ? `speak with ${villager.fullName}`
-      : speaker ? 'speak' : null;
+      : speaker ? 'speak'
+      : bed ? 'sleep until morning' : null;
     const cold = offer || shop.open ? null : cairns.nearestCold(player.position);
     hud.setPrompt(offer ? `${bindings.name('KeyF')} — ${offer}`
       : cold ? `${bindings.name('KeyR')} — light the cairn` : null);
@@ -602,6 +626,8 @@ engine.addSystem({
       dialogue.start(villagerTree(villager.villager, { worldState, quests }));
     } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
+    } else if (bed && engine.input.wasPressed('KeyF')) {
+      sleepUntilMorning();
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       worldState.set('chestLooted');
