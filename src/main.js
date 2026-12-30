@@ -15,7 +15,8 @@ import { QuestSystem } from './quests/QuestSystem.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
-import { Equipment } from './systems/Equipment.js';
+import { Karma } from './systems/Karma.js';
+import { Equipment, GEAR } from './systems/Equipment.js';
 import { Caches } from './world/Caches.js';
 import { ShopPanel } from './ui/ShopPanel.js';
 import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
@@ -40,9 +41,37 @@ const worldState = new WorldState();
 const npcs = new NPCManager(engine.scene, world, worldState);
 hud.npcs = npcs;
 
+// Karma: raising a wand on the valley's own people has a price, and past a
+// point it cannot be paid off. NPCs fight back through the enemy bolt system,
+// so ward, parry and lock-on all work against them unchanged.
+const karma = new Karma();
+npcs.karma = karma;
+hud.karma = karma;
+spells.karma = karma;
+spells.bystanders = npcs;
+for (const n of npcs.npcs) {
+  n.combat = enemies;
+  n.onHarmed = (npc, dmg, wasCalm) => {
+    karma.sin(wasCalm ? 9 : 2.5, 'struck a bystander');
+    if (wasCalm) hud.toast(karma.outlawed ? 'They will not forget this' : 'You struck an innocent');
+  };
+  n.onSlain = (npc) => {
+    karma.sin(30, 'killed a bystander');
+    hud.toast(`${npc.displayName.toLowerCase()} falls`);
+  };
+}
+karma.onOutlawed = () => {
+  hud.banner('OUTLAWED', 'Word runs ahead of you now — the valley draws first');
+  spells.onShake?.(0.5);
+};
+karma.onTierChange = (tier, prev) => {
+  if (tier.name !== 'clear' && tier.name !== 'outlawed') hud.toast(`Standing: ${tier.label.toLowerCase()}`);
+  else if (tier.name === 'clear' && prev !== 'clear') hud.toast('Your name is clean again');
+};
 player.onRespawn = () => {
+  karma.resetInfamy();
   spells.lockTarget = null;
-  hud.banner('RETURNED TO THE GATE', 'Level, talents and gear retained');
+  hud.banner('RETURNED TO THE GATE', 'Infamy cleared — level, talents and gear retained');
 };
 const collectibles = new Collectibles(engine.scene, world, player, spells);
 hud.collectibles = collectibles;
@@ -84,9 +113,11 @@ const dialogue = new DialogueRunner({
 const dialoguePanel = new DialoguePanel(container, dialogue, engine.input);
 hud.progression = progression;
 
-// XP flows from every source of accomplishment
+// XP flows from every source of accomplishment; the work the valley wanted
+// done also earns virtue, which quietly burns infamy back down
 collectibles.onCollect = () => {
   progression.addXp(25, 'shard');
+  karma.praise(1.5, 'shard');
 };
 progression.onLevelUp = (lvl) => {
   hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
@@ -97,23 +128,27 @@ const quests = new QuestSystem(container, player, npcs, engine.input);
 dialogue.ctx.quests = quests; // the tree drives the objective tracker
 quests.onReward = (xp) => {
   progression.addXp(xp, 'quest');
+  karma.praise(18, 'quest');
 };
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
 boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
 boss.onDefeated = () => {
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
   progression.addXp(600, 'boss');
+  karma.praise(25, 'boss');
   inventory.add('aetherDust', 3);
   worldState.set('bossFelled');
 };
 world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
   progression.addXp(200, 'puzzle');
+  karma.praise(12, 'ring');
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
   quests.onEnemyKilled();
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
+  karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
   worldState.wispsSlain++;
   // Reagent drops feed the brewing loop
   if (enemy?.isGolem) inventory.add('aetherDust', 1);
@@ -136,6 +171,19 @@ player.onFlightBroken = () => {
   hud.toast('You are thrown from the broom');
   spells.onShake?.(0.3);
 };
+
+// Stripping a body is its own small transgression, on top of the killing
+function lootBody(npc) {
+  const haul = npc.loot();
+  if (!haul) return;
+  const named = [];
+  if (haul.crowns) inventory.addCrowns(haul.crowns);
+  for (const [id, n] of Object.entries(haul.items)) inventory.add(id, n);
+  if (haul.gear && equipment.grant(haul.gear)) named.push(GEAR[haul.gear].name);
+  spells.spawnBurst(npc.position.clone().setY(npc.position.y + 0.5), 16, 3, 0x8a7a5a, 0.7);
+  hud.toast(named.length ? `Taken: ${named[0]}` : 'You search the body');
+  karma.sin(4, 'robbed the dead');
+}
 
 // Camera shake: spells feed impulses, camera system applies decay
 let shake = 0;
@@ -166,6 +214,7 @@ engine.addSystem({
     }
     weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
+    karma.update(dt);
     world.update(dt, elapsed, weather, player.position);
     npcs.weatherState = weather.state;
     // LOD follows the camera, not the player — flying pulls the view far back
@@ -187,17 +236,20 @@ engine.addSystem({
       hud.setPrompt(null);
       return;
     }
-    const cache = nearChest ? null : caches.nearest(player.position);
-    const plant = (nearChest || cache) ? null : plants.nearest(player.position);
-    const professor = (cache || plant)
+    // Standing over a body or a cache beats everything else you could be doing
+    const body = nearChest ? null : npcs.nearestLootable(player.position);
+    const cache = (nearChest || body) ? null : caches.nearest(player.position);
+    const plant = (nearChest || body || cache) ? null : plants.nearest(player.position);
+    const professor = (body || cache || plant)
       ? null : npcs.availableProfessor(player.position);
-    const merchant = (nearChest || cache || plant)
+    const merchant = (nearChest || body || cache || plant)
       ? null : npcs.nearestMerchant(player.position);
     // Talking to a student takes priority only when nothing else is in reach
-    const speaker = (nearChest || cache || plant || merchant)
+    const speaker = (nearChest || body || cache || plant || merchant)
       ? null : npcs.nearestSpeaker(player.position);
     hud.setPrompt(shop.open ? null
       : nearChest ? 'F — open the warded chest'
+      : body ? 'F — search the body'
       : cache ? 'F — open the cache'
       : plant ? 'F — harvest plant'
       : professor ? 'F — speak with Professor Maelis'
@@ -205,6 +257,8 @@ engine.addSystem({
       : speaker ? 'F — speak' : null);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
+    } else if (body && engine.input.wasPressed('KeyF')) {
+      lootBody(body);
     } else if (cache && engine.input.wasPressed('KeyF')) {
       caches.open(cache, inventory, equipment);
     } else if (plant && engine.input.wasPressed('KeyF')) {

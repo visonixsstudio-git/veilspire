@@ -50,6 +50,7 @@ export class NPC {
           hair: HAIR_COLORS[Math.floor(rng() * HAIR_COLORS.length)],
           skin: SKIN_COLORS[Math.floor(rng() * SKIN_COLORS.length)],
         };
+    this._palette = palette;
     this.model = new WizardModel(palette);
     const s = isProfessor ? 1.04 : 0.88 + rng() * 0.14;
     this.model.root.scale.setScalar(s);
@@ -66,6 +67,190 @@ export class NPC {
     this.bubble = null;      // { text, timer }
     this.chatCooldown = rng() * 6;
     this.name = null;
+
+    // Everyone in the valley can be attacked, and answers for it. Students are
+    // apprentices, not fiends: they break and run before they draw a wand.
+    this.hp = 55;
+    this.maxHp = 55;
+    this.dead = false;
+    this.removed = false;
+    this.mood = 'calm';       // calm | fleeing | hostile | yielded
+    this.alarmTimer = 0;
+    this.castTimer = 0;
+    this.staggerTimer = 0;
+    this.burnTimer = 0;
+    this.frozenTimer = 0;
+    this.knockback = new THREE.Vector3();
+    this.onHarmed = null;     // wired by NPCManager, feeds the karma gauges
+    this.onSlain = null;
+  }
+
+  get displayName() {
+    return this.isMerchant ? 'BRAMWELL'
+      : this.isProfessor ? 'PROFESSOR MAELIS' : 'APPRENTICE';
+  }
+
+  // Damage interface shared with the fiends, so every spell reaches them
+  // without the spell system needing to know who it is hitting.
+  takeHit(damage, dir = null, knockback = 0) {
+    if (this.dead || this.mood === 'yielded') return;
+    const wasCalm = this.mood === 'calm';
+    this.hp -= damage;
+    this.staggerTimer = Math.max(this.staggerTimer, 0.35);
+    if (dir && knockback) this.knockback.addScaledVector(dir, knockback * 0.32);
+    this.sitting = false;
+    this.onHarmed?.(this, damage, wasCalm);
+    if (this.hp <= 0) {
+      if (this.essential) this._yield();
+      else this._die();
+      return;
+    }
+    if (this.mood !== 'hostile') {
+      this.mood = this.willFight ? 'hostile' : 'fleeing';
+      this.alarmTimer = 16;
+      if (wasCalm) this.say(this.willFight ? 'Then you leave me no choice!' : 'Help! Someone, help!', 3.5);
+    }
+  }
+
+  applyBurn(seconds) {
+    if (this.dead) return;
+    this.burnTimer = Math.max(this.burnTimer, seconds);
+  }
+
+  applyFreeze(seconds) {
+    if (this.dead) return;
+    this.frozenTimer = Math.max(this.frozenTimer, seconds);
+    this.burnTimer = 0;
+  }
+
+  // Quest-critical people (the professor, the trader) do not die — they give
+  // in and withdraw. Killing them outright would leave the story unfinishable,
+  // which is a harsher punishment than the design is trying to hand out.
+  _yield() {
+    this.mood = 'yielded';
+    this.hp = 1;
+    this.alarmTimer = 45;
+    this.say('Enough! Enough — I want no part of this.', 5);
+  }
+
+  _die() {
+    this.dead = true;
+    this.fallT = 0;
+    this.lootable = true;   // the body stays until it is searched
+    this.deathTimer = Infinity;
+    this.bubble = null;
+    this.onSlain?.(this);
+  }
+
+  // Crumple where they stood. The body is left face-down and searchable; only
+  // once it has been stripped (or given up on) does it sink away.
+  _updateFallen(dt) {
+    this.fallT = Math.min(1, this.fallT + dt * 2.2);
+    const root = this.model.root;
+    root.rotation.x = -this.fallT * Math.PI * 0.5;
+    root.position.copy(this.position);
+    if (this.deathTimer !== Infinity) {
+      this.deathTimer -= dt;
+      root.position.y = this.position.y - Math.max(0, (1 - this.deathTimer / 1.6)) * 2.4;
+      if (this.deathTimer <= 0) {
+        root.parent?.remove(root);
+        this.removed = true;
+      }
+    }
+  }
+
+  // What is on them. Students carry little; what makes it worth doing is the
+  // chance of the robe off their back.
+  loot() {
+    if (!this.lootable) return null;
+    this.lootable = false;
+    this.deathTimer = 2.2; // now it sinks
+    const r = this.rng;
+    const out = { crowns: 6 + Math.floor(r() * 22), items: {}, gear: null };
+    if (r() < 0.55) out.items.emberCap = 1;
+    if (r() < 0.55) out.items.frostLeaf = 1;
+    if (r() < 0.2) out.items.aetherDust = 1;
+    if (r() < 0.3) out.items.healPotion = 1;
+    // One in six is carrying something worth having
+    if (r() < 0.17) {
+      const pool = ['wandElm', 'amuletBrass', 'robeCrimson', 'robeMoss', 'amuletTide'];
+      out.gear = pool[Math.floor(r() * pool.length)];
+    }
+    return out;
+  }
+
+  // Shared tail of every behaviour: drive the rig from a mode and a speed.
+  _settleModel(dt, mode, speed01) {
+    this._speed01 = THREE.MathUtils.lerp(this._speed01, speed01, 1 - Math.exp(-6 * dt));
+    this.position.y = this.world.groundHeight(this.position.x, this.position.z);
+    this.model.root.position.copy(this.position);
+    this.model.root.rotation.y = this.facing;
+    this.model.animate(dt, { mode, speed01: this._speed01 });
+  }
+
+  _faceTowards(dx, dz, dt, rate = 9) {
+    const want = Math.atan2(dx, dz);
+    let d = want - this.facing;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    this.facing += d * (1 - Math.exp(-rate * dt));
+  }
+
+  // Break and run, straight away from whatever just hit them.
+  _flee(dt, playerPos) {
+    if (!playerPos) return this._settleModel(dt, 'idle', 0);
+    const dx = this.position.x - playerPos.x;
+    const dz = this.position.z - playerPos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const speed = 5.2;
+    this.position.x += (dx / d) * speed * dt;
+    this.position.z += (dz / d) * speed * dt;
+    this.world.resolveCollisions(this.position, 0.4, 1.7);
+    this._faceTowards(dx, dz, dt, 11);
+    this._settleModel(dt, 'move', 0.85);
+  }
+
+  // Apprentices fight the way they were taught: hold the line at a wand's
+  // range, keep moving, and throw a bolt whenever the count comes round.
+  _fight(dt, elapsed, playerPos) {
+    if (!playerPos) return this._settleModel(dt, 'idle', 0);
+    const dx = playerPos.x - this.position.x;
+    const dz = playerPos.z - this.position.z;
+    const d = Math.hypot(dx, dz) || 1;
+    // Lost them: give up the chase and go back to the day
+    if (d > 60) {
+      this.mood = 'calm';
+      this.target = null;
+      this.zone = null;
+      return this._settleModel(dt, 'idle', 0);
+    }
+    const HOLD = 11;
+    let speed01 = 0;
+    // Close in, back off, and strafe so a fight is not a staring contest
+    const drive = d > HOLD + 1.5 ? 1 : d < HOLD - 2 ? -1 : 0;
+    const step = 3.4 * drive * dt;
+    if (drive) {
+      this.position.x += (dx / d) * step;
+      this.position.z += (dz / d) * step;
+      speed01 = 0.5;
+    }
+    const strafe = Math.sin(elapsed * 0.7 + this.facing) * 2.2 * dt;
+    this.position.x += (-dz / d) * strafe;
+    this.position.z += (dx / d) * strafe;
+    speed01 = Math.max(speed01, 0.28);
+    this.world.resolveCollisions(this.position, 0.4, 1.7);
+    this._faceTowards(dx, dz, dt);
+
+    this.castTimer -= dt;
+    if (this.castTimer <= 0 && this.combat) {
+      this.castTimer = 2.2 + this.rng() * 1.6;
+      const origin = new THREE.Vector3(this.position.x, this.position.y + 1.5, this.position.z);
+      const aim = new THREE.Vector3(playerPos.x, playerPos.y + 1.0, playerPos.z)
+        .sub(origin).normalize();
+      this.combat.fireEnemyBolt(origin, aim.multiplyScalar(26), this);
+      this.model.triggerCast();
+    }
+    this._settleModel(dt, speed01 > 0.35 ? 'move' : 'idle', speed01);
   }
 
   say(text, seconds = 4) {
@@ -114,12 +299,48 @@ export class NPC {
         this._offscreenDt = 0;
       }
     }
+    if (this.dead) return this._updateFallen(dt);
 
     if (this.bubble) {
       this.bubble.timer -= dt;
       if (this.bubble.timer <= 0) this.bubble = null;
     }
     if (this.chatCooldown > 0) this.chatCooldown -= dt;
+
+    // Burning, frozen, staggered, shoved — same states the fiends carry
+    if (this.burnTimer > 0) {
+      this.burnTimer -= dt;
+      this.hp -= 5 * dt;
+      if (this.hp <= 0) { if (this.essential) this._yield(); else this._die(); return; }
+    }
+    if (this.frozenTimer > 0) this.frozenTimer -= dt;
+    if (this.staggerTimer > 0) this.staggerTimer -= dt;
+    if (this.knockback.lengthSq() > 0.0001) {
+      this.position.addScaledVector(this.knockback, dt);
+      this.knockback.multiplyScalar(Math.exp(-6 * dt));
+      this.world.resolveCollisions(this.position, 0.4, 1.7);
+    }
+    // Robe glows hot while burning — only touched on the transition, since
+    // setPalette writes shared material colours
+    const burning = this.burnTimer > 0;
+    if (burning !== this._burnTint) {
+      this._burnTint = burning;
+      this.model.setPalette({ robe: burning ? 0xff7a3c : this._palette.robe });
+    }
+
+    if (this.alarmTimer > 0) this.alarmTimer -= dt;
+    // Frozen or reeling, they can only stand there and take it
+    if (this.frozenTimer > 0 || this.staggerTimer > 0) {
+      this._settleModel(dt, 'idle', 0);
+      return;
+    }
+    if (this.mood === 'hostile') return this._fight(dt, elapsed, playerPos);
+    if (this.mood === 'fleeing' || this.mood === 'yielded') {
+      if (this.alarmTimer > 0) return this._flee(dt, playerPos);
+      this.mood = 'calm';       // calmed down; back to the daily round
+      this.target = null;
+      this.zone = null;
+    }
 
     if (this.isProfessor) {
       // The professor holds post near the gate, idly turning
@@ -215,6 +436,7 @@ export class NPCManager {
     // Bramwell the trader keeps the Mirefall market stall
     this.merchant = new NPC(scene, world, rng, true);
     this.merchant.isMerchant = true;
+    this.merchant.essential = true;
     this.merchant.placeAt(142, 247); // beside the village stalls
     this.merchant.facing = Math.PI * 0.5;
     this.merchant.model.root.traverse((o) => {
@@ -224,14 +446,43 @@ export class NPCManager {
 
     // Professor Maelis holds post by the gate — the first quest giver
     this.professor = new NPC(scene, world, rng, true);
+    this.professor.essential = true;
+    this.professor.hp = this.professor.maxHp = 140; // a tutor, not a first-year
     this.professor.placeAt(ZONES.gate.x + 3, ZONES.gate.z + 4);
     this.professor.facing = Math.PI; // faces the approach
     this.npcs.push(this.professor);
   }
 
+  // Called by the spell system so player magic reaches people, not just fiends
+  queryHits(point, radius) {
+    const out = [];
+    for (const n of this.npcs) {
+      if (n.dead || n.mood === 'yielded') continue;
+      if (this._chest(n).distanceTo(point) < radius + 0.7) out.push(n);
+    }
+    return out;
+  }
+
+  _chest(n) {
+    return (this._cp ??= new THREE.Vector3())
+      .set(n.position.x, n.position.y + 1.1, n.position.z);
+  }
+
   update(dt, elapsed, hour, playerPos = null) {
     const viewPos = this.viewPos ?? playerPos;
-    for (const n of this.npcs) n.update(dt, elapsed, hour, playerPos, viewPos);
+    const outlawed = !!this.karma?.hostile;
+    for (let i = this.npcs.length - 1; i >= 0; i--) {
+      const n = this.npcs[i];
+      n.willFight = outlawed;
+      // Once you are outlawed there is no walking past anyone: whoever sees
+      // you draws. This is the permanent half of the karma system.
+      if (outlawed && n.mood === 'calm' && !n.dead && playerPos &&
+          n.position.distanceToSquared(playerPos) < 45 * 45) {
+        n.mood = 'hostile';
+      }
+      n.update(dt, elapsed, hour, playerPos, viewPos);
+      if (n.removed) this.npcs.splice(i, 1);
+    }
     if (!playerPos || !this.worldState) return;
 
     // Approach greetings: one voice at a time, so a crowd never speaks in
@@ -242,6 +493,7 @@ export class NPCManager {
     let speaker = null, bestD = 7;
     for (const n of this.npcs) {
       if (n.isProfessor || n.bubble || n.chatCooldown > 0) continue;
+      if (n.mood !== 'calm' || n.dead) continue; // nobody chats mid-fight
       const d = n.position.distanceTo(playerPos);
       if (d < bestD) { bestD = d; speaker = n; }
     }
@@ -264,19 +516,32 @@ export class NPCManager {
   // Nearest student within talking range, for the F prompt
   nearestMerchant(playerPos, range = 4.5) {
     const m = this.merchant;
+    if (!m || m.dead || m.mood !== 'calm') return null; // no trade under a drawn wand
     return m.position.distanceTo(playerPos) < range ? m : null;
   }
 
-  // The quest giver, for the F prompt
+  // Nearest body that still has something on it, for the F prompt
+  nearestLootable(playerPos, range = 3.0) {
+    let best = null, bestD = range;
+    for (const n of this.npcs) {
+      if (!n.lootable) continue;
+      const d = n.position.distanceTo(playerPos);
+      if (d < bestD) { bestD = d; best = n; }
+    }
+    return best;
+  }
+
+  // The quest giver, if he is still willing to speak to you
   availableProfessor(playerPos, range = 4.5) {
     const p = this.professor;
+    if (!p || p.dead || p.mood !== 'calm') return null;
     return p.position.distanceTo(playerPos) < range ? p : null;
   }
 
   nearestSpeaker(playerPos, range = 4.5) {
     let best = null, bestD = range;
     for (const n of this.npcs) {
-      if (n.isProfessor) continue;
+      if (n.isProfessor || n.dead || n.mood !== 'calm') continue;
       const d = n.position.distanceTo(playerPos);
       if (d < bestD) { bestD = d; best = n; }
     }

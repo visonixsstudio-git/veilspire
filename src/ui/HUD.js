@@ -113,6 +113,20 @@ export class HUD {
         #target.frozen .tfill { background: linear-gradient(180deg, #bfe8ff, #4aa8d8); }
         #target .tstate { font-size: 10px; letter-spacing: 2px; margin-top: 3px; min-height: 12px;
           color: #ffd6a0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+        /* Standing: how the valley sees you. Hidden while both gauges are empty. */
+        #karma { position: absolute; left: 28px; bottom: 96px; width: 190px; display: none; }
+        #karma .krow { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+        #karma .kglyph { font-size: 11px; width: 13px; text-align: center; }
+        #karma .ktrack { flex: 1; height: 5px; border-radius: 3px; background: rgba(10,12,20,0.75);
+          border: 1px solid rgba(160,180,210,0.25); overflow: hidden; }
+        #karma .kfill { height: 100%; width: 0%; transition: width 0.4s ease-out; }
+        #karma .sin .kglyph { color: #ff8a6a; }
+        #karma .sin .kfill { background: linear-gradient(180deg, #ff9a7a, #b8321c); }
+        #karma .good .kglyph { color: #8ae4c0; }
+        #karma .good .kfill { background: linear-gradient(180deg, #9fe8c8, #2a9f78); }
+        #karma .kstanding { color: #ff9a7a; font-size: 10px; letter-spacing: 3px; min-height: 12px;
+          text-shadow: 0 0 10px rgba(200,60,40,0.6); }
+        #karma.outlawed .kstanding { color: #ff6a4a; animation: fpulse 1.6s ease-in-out infinite; }
       </style>
       <div id="title">veilspire</div>
       <div id="crosshair"></div>
@@ -135,6 +149,13 @@ export class HUD {
         <div class="ttrack"><div class="tfill"></div></div>
         <div class="tstate"></div></div>
       <div id="levelbadge">LV 1</div>
+      <div id="karma">
+        <div class="krow sin"><div class="kglyph">✦</div>
+          <div class="ktrack"><div class="kfill"></div></div></div>
+        <div class="krow good"><div class="kglyph">❖</div>
+          <div class="ktrack"><div class="kfill"></div></div></div>
+        <div class="kstanding"></div>
+      </div>
       <div id="banner"><div class="btitle"></div><div class="bsub"></div></div>
       <div id="xpfloat"></div>
       <div id="bossbar"><div class="bname">THE HOLLOW WARDEN</div>
@@ -166,6 +187,11 @@ export class HUD {
     this.targetName = el.querySelector('#target .tname');
     this.targetFill = el.querySelector('#target .tfill');
     this.targetState = el.querySelector('#target .tstate');
+    this.karmaEl = el.querySelector('#karma');
+    this.karmaSin = el.querySelector('#karma .sin .kfill');
+    this.karmaGood = el.querySelector('#karma .good .kfill');
+    this.karmaStanding = el.querySelector('#karma .kstanding');
+    this.karma = null; // wired in main
     this._targetPos = new THREE.Vector3();
     this._platePos = new THREE.Vector3();
     this.shardCount = el.querySelector('#shards .count');
@@ -320,6 +346,19 @@ export class HUD {
         this.lockonEl.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
       }
       if (plate) this._drawTargetPlate(t);
+    }
+
+    // Standing only appears once there is something to answer for
+    const k = this.karma;
+    if (k) {
+      const show = k.infamy > 0.5 || k.virtue > 0.5;
+      this.karmaEl.style.display = show ? 'block' : 'none';
+      if (show) {
+        this.karmaSin.style.width = `${k.infamy01 * 100}%`;
+        this.karmaGood.style.width = `${k.virtue01 * 100}%`;
+        this.karmaEl.classList.toggle('outlawed', k.outlawed);
+        this.karmaStanding.textContent = k.tier.label;
+      }
     }
   }
 

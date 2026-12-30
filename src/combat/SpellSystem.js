@@ -144,9 +144,14 @@ export class SpellSystem {
     return true;
   }
 
-  // Every damaging spell asks here who it caught
+  // Every damaging spell asks here who it caught. Fiends and people answer the
+  // same interface (takeHit / applyBurn / applyFreeze), so magic does not
+  // politely stop at the edge of a robe — hit a student and you hit a student.
   _hits(point, radius) {
-    return this.enemies?.queryHits(point, radius) ?? [];
+    if (!this.enemies) return [];
+    const hits = this.enemies.queryHits(point, radius);
+    const bystanders = this.bystanders?.queryHits(point, radius);
+    return bystanders?.length ? hits.concat(bystanders) : hits;
   }
 
   addUlt(n) {
@@ -336,6 +341,13 @@ export class SpellSystem {
       if (e.dead) continue;
       const d = e.position.distanceTo(this.player.position);
       if (d < bestD) { bestD = d; best = e; }
+    }
+    // Anyone who has drawn on you is a valid target too — but never a
+    // bystander, or lock-on would hand you an execution by accident.
+    for (const n of this.bystanders?.npcs ?? []) {
+      if (n.dead || n.mood !== 'hostile') continue;
+      const d = n.position.distanceTo(this.player.position);
+      if (d < bestD) { bestD = d; best = n; }
     }
     this.lockTarget = best;
   }
