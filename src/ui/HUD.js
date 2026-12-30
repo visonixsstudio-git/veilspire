@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // DOM-based HUD: health/mana orbs, spell slots, crosshair and time-of-day.
 
 export class HUD {
@@ -20,6 +22,9 @@ export class HUD {
         .bar .fill { height: 100%; border-radius: 6px; transition: width 0.15s ease-out; }
         #hp .fill { background: linear-gradient(180deg, #ff7a6b, #c93a2e); width: 100%; }
         #mp .fill { background: linear-gradient(180deg, #7fc0ff, #2e63c9); width: 100%; }
+        #counterflash { position: absolute; left: 50%; top: 44%; transform: translateX(-50%);
+          color: #fff0b0; font-size: 30px; letter-spacing: 10px; opacity: 0;
+          text-shadow: 0 0 26px rgba(255,220,120,0.95); transition: opacity 0.25s; }
         #spells { position: absolute; right: 28px; bottom: 22px; display: flex; gap: 10px; }
         .slot { width: 52px; height: 52px; border-radius: 10px; background: rgba(10,14,24,0.7);
           border: 1px solid rgba(200,215,240,0.4); display: flex; align-items: center; justify-content: center;
@@ -47,6 +52,25 @@ export class HUD {
         #flightbadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
           color: #cfe4ff; font-size: 13px; letter-spacing: 4px; opacity: 0; transition: opacity 0.3s;
           text-shadow: 0 0 12px rgba(120,190,255,0.9); }
+        #lockon { position: absolute; color: #ffd27a; font-size: 30px; display: none;
+          transform: translate(-50%, -50%); text-shadow: 0 0 10px rgba(255,190,90,0.9);
+          animation: lockspin 2.4s linear infinite; }
+        @keyframes lockspin { from { transform: translate(-50%,-50%) rotate(0deg); }
+          to { transform: translate(-50%,-50%) rotate(360deg); } }
+        /* Health plate that rides above the locked target */
+        #target { position: absolute; display: none; transform: translate(-50%, -100%);
+          text-align: center; pointer-events: none; width: 132px; }
+        #target .tname { color: #f0e2c8; font-size: 11px; letter-spacing: 3px;
+          font-variant: small-caps; margin-bottom: 3px; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+        #target .ttrack { height: 6px; border-radius: 3px; background: rgba(10,8,12,0.75);
+          border: 1px solid rgba(220,200,170,0.4); overflow: hidden; }
+        #target .tfill { height: 100%; width: 100%; background: linear-gradient(180deg, #ff8a7a, #c9402a);
+          transition: width 0.18s ease-out; }
+        /* The bar recolours to whatever is eating the target right now */
+        #target.burning .tfill { background: linear-gradient(180deg, #ffc06a, #e0631f); }
+        #target.frozen .tfill { background: linear-gradient(180deg, #bfe8ff, #4aa8d8); }
+        #target .tstate { font-size: 10px; letter-spacing: 2px; margin-top: 3px; min-height: 12px;
+          color: #ffd6a0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
       </style>
       <div id="title">veilspire</div>
       <div id="crosshair"></div>
@@ -54,6 +78,7 @@ export class HUD {
         <div class="bar" id="hp"><div class="fill"></div></div>
         <div class="bar" id="mp"><div class="fill"></div></div>
       </div>
+      <div id="counterflash">PARRY</div>
       <div id="spells">
         <div class="slot" id="slot-bolt"><div class="glyph">✦</div><div class="key">LMB / Z</div></div>
         <div class="slot" id="slot-ward"><div class="glyph">◈</div><div class="key">RMB / X</div></div>
@@ -62,6 +87,10 @@ export class HUD {
         <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key">C</div></div>
         <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key">V</div></div>
       </div>
+      <div id="lockon">◇</div>
+      <div id="target"><div class="tname"></div>
+        <div class="ttrack"><div class="tfill"></div></div>
+        <div class="tstate"></div></div>
       <div id="banner"><div class="btitle"></div><div class="bsub"></div></div>
       <div id="toast"></div>
       <div id="vignette"></div>
@@ -71,16 +100,26 @@ export class HUD {
     container.appendChild(el);
     this.hpFill = el.querySelector('#hp .fill');
     this.mpFill = el.querySelector('#mp .fill');
+    this.counterFlash = el.querySelector('#counterflash');
+    this._counterTimer = 0;
     this.clock = el.querySelector('#clock');
     this.vignette = el.querySelector('#vignette');
     this.slotPush = el.querySelector('#slot-push');
     this.slotEmber = el.querySelector('#slot-ember');
     this.slotFrost = el.querySelector('#slot-frost');
+    this.lockonEl = el.querySelector('#lockon');
+    this.targetEl = el.querySelector('#target');
+    this.targetName = el.querySelector('#target .tname');
+    this.targetFill = el.querySelector('#target .tfill');
+    this.targetState = el.querySelector('#target .tstate');
+    this._targetPos = new THREE.Vector3();
+    this._platePos = new THREE.Vector3();
     this.flightBadge = el.querySelector('#flightbadge');
     this.bannerEl = el.querySelector('#banner');
     this.bannerTitle = el.querySelector('#banner .btitle');
     this.bannerSub = el.querySelector('#banner .bsub');
     this.toastEl = el.querySelector('#toast');
+    this.camera = null; // wired in main for reticle projection
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
   }
@@ -108,6 +147,13 @@ export class HUD {
     const mm = Math.floor((t - hh) * 60);
     this.clock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 
+    if (this._counterTimer > 0) {
+      this._counterTimer -= dt;
+      this.counterFlash.style.opacity = Math.min(1, this._counterTimer * 2.2);
+    } else {
+      this.counterFlash.style.opacity = 0;
+    }
+
     if (this._vignetteTimer > 0) {
       this._vignetteTimer -= dt;
       this.vignette.style.opacity = Math.min(1, this._vignetteTimer * 2.5);
@@ -122,6 +168,50 @@ export class HUD {
       this.slotEmber.classList.toggle('cooling', this.spells.emberCooldown > 0);
       this.slotFrost.classList.toggle('cooling', this.spells.frostCooldown > 0);
 
+      // Lock-on reticle projected over the target, with a health plate above
+      // it — without one every fight but the boss is fought blind.
+      const t = this.spells.lockTarget;
+      const onScreen = t && !t.dead && this.camera && this._projectTarget(t);
+      this.lockonEl.style.display = onScreen ? 'block' : 'none';
+      const plate = onScreen;
+      this.targetEl.style.display = plate ? 'block' : 'none';
+      if (onScreen) {
+        const v = this._targetPos;
+        this.lockonEl.style.left = `${(v.x * 0.5 + 0.5) * 100}%`;
+        this.lockonEl.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
+      }
+      if (plate) this._drawTargetPlate(t);
     }
+  }
+
+  // Projects the target into NDC in _targetPos. False when it is behind us.
+  _projectTarget(t) {
+    this._targetPos.copy(t.position).project(this.camera);
+    return this._targetPos.z < 1;
+  }
+
+  _drawTargetPlate(t) {
+    const el = this.targetEl;
+    // Anchor in world space, above the head, so the plate keeps its distance
+    // from the target as you close in rather than drifting across it
+    const v = this._platePos.copy(t.position);
+    v.y += t.isGolem ? 4.0 : 1.15;
+    v.project(this.camera);
+    el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`;
+    el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
+    const frac = Math.max(0, Math.min(1, t.hp / (t.maxHp || 1)));
+    this.targetFill.style.width = `${frac * 100}%`;
+    if (this._targetRef !== t) {
+      this._targetRef = t;
+      this.targetName.textContent = t.displayName ?? (t.isGolem ? 'STONE GOLEM' : 'WISP FIEND');
+    }
+    const burning = t.burnTimer > 0;
+    const frozen = t.frozenTimer > 0;
+    el.classList.toggle('burning', burning && !frozen);
+    el.classList.toggle('frozen', frozen);
+    // Frost matters most: it is what strips a golem's armour
+    this.targetState.textContent = frozen ? 'FROZEN'
+      : burning ? 'BURNING'
+      : t.staggerTimer > 0 ? 'STAGGERED' : '';
   }
 }

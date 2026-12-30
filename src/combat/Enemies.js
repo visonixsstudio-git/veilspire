@@ -500,9 +500,13 @@ export class EnemyManager {
     this.spells.audio?.impact(1.5, origin);
     const d = this.player.position.distanceTo(origin);
     if (d < radius) {
+      const hitPoint = this.player.position.clone().setY(this.player.position.y + 1.1);
       if (this.spells.wardActive) {
-        this.spells.wardFlash();
-        this.player.mana = Math.max(0, this.player.mana - 14);
+        // A last-moment ward parries the shockwave outright
+        if (!this.spells.tryCounter(hitPoint, null, null)) {
+          this.spells.wardFlash();
+          this.player.mana = Math.max(0, this.player.mana - 14);
+        }
       } else {
         this.player.takeDamage(20);
       }
@@ -543,9 +547,12 @@ export class EnemyManager {
       if (!done) {
         const toPlayer = p.distanceTo(this.player.position.clone().setY(this.player.position.y + 1.1));
         if (this.spells.wardActive && toPlayer < 1.6) {
-          this.spells.wardFlash();
-          this.spells.spawnBurst(p, 16, 5, 0x7fb8ff);
-          this.player.mana = Math.max(0, this.player.mana - 6);
+          // A ward raised at the last moment parries and reflects instead
+          if (!this.spells.tryCounter(p.clone(), b.owner, b.vel)) {
+            this.spells.wardFlash();
+            this.spells.spawnBurst(p, 16, 5, 0x7fb8ff);
+            this.player.mana = Math.max(0, this.player.mana - 6);
+          }
           done = true;
         } else if (toPlayer < 0.9) {
           this.player.takeDamage(9);

@@ -23,6 +23,7 @@ world.settlements.spells = spells; // ruin puzzle uses spell VFX/audio
 hud.camera = engine.camera;
 
 player.onRespawn = () => {
+  spells.lockTarget = null;
   hud.banner('RETURNED TO THE GATE', 'Take a breath and try again');
 };
 
@@ -48,6 +49,12 @@ player.onFlightBroken = () => {
 // Camera shake: spells feed impulses, camera system applies decay
 let shake = 0;
 spells.onShake = (amt) => { shake = Math.min(shake + amt, 0.7); };
+// A clean parry flashes the word and gives a brief slow-motion beat
+let parrySlow = 0;
+spells.onCounter = () => {
+  hud._counterTimer = 0.75;
+  parrySlow = 0.28;
+};
 
 // Refresh IBL environment as the sky changes (every ~6s real time)
 let envTimer = 0;
@@ -55,7 +62,12 @@ world.sky.update(0, 0); // prime sky colors before first env bake
 world.sky.refreshEnvironment(engine.renderer);
 
 engine.addSystem({
-  update(dt, elapsed) {
+  update(rawDt, elapsed) {
+    let dt = rawDt;
+    if (parrySlow > 0) {
+      parrySlow -= rawDt;
+      dt = rawDt * 0.35; // the parry beat
+    }
     weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
     world.update(dt, elapsed, weather, player.position);
@@ -87,6 +99,7 @@ engine.addSystem({
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
   },
   lateUpdate(dt) {
+    camera.lockTarget = spells.lockTarget;
     camera.update(dt);
     if (shake > 0.001) {
       engine.camera.position.x += (Math.random() - 0.5) * shake;

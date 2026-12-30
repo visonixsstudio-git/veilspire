@@ -19,12 +19,17 @@ export class SpellSystem {
     this.enemies = null; // EnemyManager, wired in main
     this.props = null;   // PropManager, wired in main
     this.heldProp = null;
+    // Counter window: a ward raised this recently turns a hit into a parry
+    this.wardRaisedAt = -99;
+    this.COUNTER_WINDOW = 0.32;
+    this.onCounter = null;
 
     this.bolts = [];
     this.cooldown = 0;
     this.pushCooldown = 0;
     this.emberCooldown = 0;
     this.frostCooldown = 0;
+    this.lockTarget = null;
     this.decals = [];
 
     // Shared assets
@@ -97,6 +102,41 @@ export class SpellSystem {
 
   wardFlash() {
     this._wardFlash = 0.25;
+  }
+
+  // True when the ward went up inside the counter window — a parry, not a block
+  get counterReady() {
+    return this.wardActive && (this._clock ?? 0) - this.wardRaisedAt < this.COUNTER_WINDOW;
+  }
+
+  // Called when something the ward can catch arrives. Returns true if parried.
+  tryCounter(point, sourceEnemy = null, incomingVel = null) {
+    if (!this.counterReady) return false;
+    this.wardFlash();
+    this.spawnBurst(point, 34, 8, 0xfff0b0, 0.9);
+    this.onShake?.(0.24);
+    this.audio?.impact(0.9, point);
+    // Reflect: send it back as a fast bolt aimed at whoever threw it
+    if (sourceEnemy && !sourceEnemy.dead) {
+      const dir = sourceEnemy.position.clone().sub(point).normalize();
+      const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
+      mesh.position.copy(point);
+      const light = new THREE.PointLight(0xffe58f, 14, 16, 2);
+      mesh.add(light);
+      this.scene.add(mesh);
+      this.bolts.push({ mesh, vel: dir.multiplyScalar(52), life: 1.6, light, reflected: true });
+    } else if (incomingVel) {
+      const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
+      mesh.position.copy(point);
+      const light = new THREE.PointLight(0xffe58f, 14, 16, 2);
+      mesh.add(light);
+      this.scene.add(mesh);
+      this.bolts.push({
+        mesh, vel: incomingVel.clone().multiplyScalar(-2), life: 1.6, light, reflected: true,
+      });
+    }
+    this.onCounter?.();
+    return true;
   }
 
   // Every damaging spell asks here who it caught
@@ -208,6 +248,10 @@ export class SpellSystem {
     this.heldProp = null;
     p.held = false;
     this.camera.getWorldDirection(this._aimDir);
+    // Aim at the locked target if one is held, else down the camera ray
+    if (this.lockTarget && !this.lockTarget.dead) {
+      this._aimDir.copy(this.lockTarget.position).sub(p.position).normalize();
+    }
     p.applyImpulse(this._aimDir, 26);
     this.player.model.triggerCast();
     this.audio?.castWhoosh(0.9);
@@ -234,6 +278,23 @@ export class SpellSystem {
       p.held = false;
       p.grounded = false;
     }
+  }
+
+  toggleLockOn() {
+    if (this.lockTarget && !this.lockTarget.dead) {
+      this.lockTarget = null;
+      return;
+    }
+    this.lockTarget = null;
+    if (!this.enemies) return;
+    // Nearest living enemy within 32m
+    let best = null, bestD = 32;
+    for (const e of this.enemies.enemies) {
+      if (e.dead) continue;
+      const d = e.position.distanceTo(this.player.position);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    this.lockTarget = best;
   }
 
   castEmberBurst() {
@@ -307,8 +368,10 @@ export class SpellSystem {
     mesh.add(light);
     this.scene.add(mesh);
 
-    // Aim where the camera ray points at range
-    const target = this._tmp.copy(this.camera.position).addScaledVector(this._aimDir, 60);
+    // Aim: locked target if any, else where the camera ray points at range
+    const target = this.lockTarget && !this.lockTarget.dead
+      ? this._tmp.copy(this.lockTarget.position)
+      : this._tmp.copy(this.camera.position).addScaledVector(this._aimDir, 60);
     const vel = target.sub(tip).normalize().multiplyScalar(BOLT_SPEED);
 
     this.bolts.push({ mesh, vel, life: BOLT_LIFE, light });
@@ -317,6 +380,8 @@ export class SpellSystem {
   updateWard(dt) {
     // Ward: hold right mouse or X
     const want = (this.input.isMouseDown(2) || this.input.isDown('KeyX')) && this.player.mana > 4;
+    // Stamp the moment the ward goes up so we can judge a parry
+    if (want && !this.wardActive) this.wardRaisedAt = this._clock ?? 0;
     if (want) {
       this.player.mana = Math.max(0, this.player.mana - dt * 14 * (this.player.mods?.wardCost ?? 1));
     }
@@ -333,6 +398,7 @@ export class SpellSystem {
   }
 
   update(dt) {
+    this._clock = (this._clock ?? 0) + dt;
     this.cooldown -= dt;
     this.pushCooldown -= dt;
     this.emberCooldown -= dt;
@@ -351,6 +417,17 @@ export class SpellSystem {
     if (this.input.wasPressed('KeyE')) this.castForcePush();
     if (this.input.wasPressed('KeyR')) this.castEmberBurst();
     if (this.input.wasPressed('KeyC')) this.castFrostLash();
+    if (this.input.wasPressed('Tab')) this.toggleLockOn();
+    // Drop lock when the target dies or drifts out of range
+    if (this.lockTarget && (this.lockTarget.dead ||
+        this.lockTarget.position.distanceTo(this.player.position) > 42)) {
+      this.lockTarget = null;
+    }
+    // While locked, the player squares up to the target
+    if (this.lockTarget && !this.player.isDodging) {
+      const t = this.lockTarget.position;
+      this.player.facing = Math.atan2(t.x - this.player.position.x, t.z - this.player.position.z);
+    }
     this.updateWard(dt);
 
     // Ward flash on block
@@ -397,7 +474,10 @@ export class SpellSystem {
         const targets = this._hits(p, 0.55);
         if (targets.length > 0) {
           const dir = b.vel.clone().normalize();
-          targets[0].takeHit(28 * (this.player.mods?.boltDamage ?? 1), dir, 8);
+          // Reflected bolts hit far harder — the reward for a clean parry
+          const base = b.reflected ? 70 : 28;
+          targets[0].takeHit(
+            base * (this.player.mods?.boltDamage ?? 1), dir, b.reflected ? 14 : 8);
           this.spawnBurst(p, 20, 6, 0xc06aff);
           hit = true;
         }
