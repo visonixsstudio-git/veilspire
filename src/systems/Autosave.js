@@ -8,12 +8,13 @@ import { readSection, writeSection } from './SaveStore.js';
 const INTERVAL = 30;
 const NEAR_LANDMARK = 75;
 
+// A landmark can ask for more or less room than most with `near`
 export function placeName(x, z, landmarks) {
   let best = null;
-  let bestDistance = NEAR_LANDMARK;
+  let bestDistance = Infinity;
   for (const place of landmarks) {
     const d = Math.hypot(place.x - x, place.z - z);
-    if (d < bestDistance) {
+    if (d < bestDistance && d < (place.near ?? NEAR_LANDMARK)) {
       best = place;
       bestDistance = d;
     }

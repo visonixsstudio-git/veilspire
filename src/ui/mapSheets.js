@@ -23,7 +23,7 @@ export const LANDMARKS = [
   { name: 'The Sunken Ring', label: 'SUNKEN RING', short: 'R', x: RUINS.x, z: RUINS.z },
   { name: 'Crystal Cavern', label: 'CRYSTAL CAVERN', short: 'C', x: CAVERN.x, z: CAVERN.z },
   { name: 'The Warden’s Wood', label: 'WARDEN', short: 'W', x: BOSS_ARENA.x, z: BOSS_ARENA.z },
-  { name: 'The Old Graveyard', label: 'GRAVEYARD', short: 'G', x: GRAVEYARD.x, z: GRAVEYARD.z },
+  { name: 'The Old Graveyard', label: 'GRAVEYARD', short: 'G', x: GRAVEYARD.x, z: GRAVEYARD.z, near: 26 },
   { name: 'The Foot of Frostpeak', label: 'FROSTPEAK', short: 'F', x: -300, z: -211 },
   { name: 'Highrest', label: 'HIGHREST', short: 'H', x: HIGHREST.x, z: HIGHREST.z },
   { name: 'The Frozen Tarn', label: 'FROZEN TARN', short: 'T', x: TARN.x, z: TARN.z },

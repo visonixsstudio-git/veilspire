@@ -90,5 +90,8 @@ describe('Autosave', () => {
   it('names the nearest landmark', () => {
     assert.equal(placeName(110, 95, LANDMARKS), 'Mirefall');
     assert.equal(placeName(-200, 0, LANDMARKS), 'Out in the valley');
+    const small = [...LANDMARKS, { name: 'The Well', x: 120, z: 100, near: 5 }];
+    assert.equal(placeName(118, 100, small), 'The Well');
+    assert.equal(placeName(112, 100, small), 'Mirefall');
   });
 });
