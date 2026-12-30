@@ -1,6 +1,8 @@
 // Items, potions and brewing. Reagents drop from the world; potions are
 // brewed from them and drunk with the number keys.
 
+import { readSection, writeSection } from './SaveStore.js';
+
 export const ITEMS = {
   emberCap: { name: 'Ember Cap', glyph: '🍄', kind: 'reagent', desc: 'A mushroom that smoulders faintly.' },
   frostLeaf: { name: 'Frost Leaf', glyph: '🍃', kind: 'reagent', desc: 'Cold to the touch, even in summer.' },
@@ -25,9 +27,17 @@ export class Inventory {
   constructor(player) {
     this.player = player;
     this.slots = {};
-    this.crowns = 60; // a small purse to start
+    this._crowns = 60; // a small purse to start
     this.onChange = null;
     this.onMessage = null;
+    this.load();
+  }
+
+  // The shop changes the purse directly, so saving hangs off the setter
+  get crowns() { return this._crowns; }
+  set crowns(n) {
+    this._crowns = n;
+    this.save();
   }
 
   addCrowns(n) {
@@ -40,6 +50,7 @@ export class Inventory {
   add(id, n = 1) {
     if (!ITEMS[id]) return;
     this.slots[id] = this.count(id) + n;
+    this.save();
     this.onChange?.();
     this.onMessage?.(`${ITEMS[id].name} ×${n}`);
   }
@@ -48,6 +59,7 @@ export class Inventory {
     if (this.count(id) < n) return false;
     this.slots[id] -= n;
     if (this.slots[id] <= 0) delete this.slots[id];
+    this.save();
     this.onChange?.();
     return true;
   }
@@ -75,5 +87,19 @@ export class Inventory {
   // Ordered list of potions for the quick-use keys
   potions() {
     return Object.keys(this.slots).filter((id) => ITEMS[id]?.kind === 'potion');
+  }
+
+  save() {
+    writeSection('satchel', { crowns: this._crowns, slots: this.slots });
+  }
+
+  load() {
+    const d = readSection('satchel');
+    if (!d) return;
+    if (Number.isFinite(d.crowns)) this._crowns = Math.max(0, d.crowns);
+    // Drop anything this version of the game no longer knows about
+    for (const [id, n] of Object.entries(d.slots ?? {})) {
+      if (ITEMS[id] && Number.isInteger(n) && n > 0) this.slots[id] = n;
+    }
   }
 }

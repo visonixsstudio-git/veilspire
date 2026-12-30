@@ -57,6 +57,7 @@ export class Engine {
     this.clock = new THREE.Clock();
     this.systems = [];
     this.elapsed = 0;
+    this.paused = false; // stops the clock; the picture is still drawn
 
     window.addEventListener('resize', () => this.onResize());
     window.visualViewport?.addEventListener('resize', () => this.onResize());
@@ -102,7 +103,7 @@ export class Engine {
 
   tick(fixedDt) {
     const dt = fixedDt ?? Math.min(this.clock.getDelta(), 1 / 20);
-    this.elapsed += dt;
+    if (!this.paused) this.elapsed += dt;
     const t0 = performance.now();
     for (const s of this.systems) s.update(dt, this.elapsed);
     for (const s of this.systems) s.lateUpdate?.(dt, this.elapsed);

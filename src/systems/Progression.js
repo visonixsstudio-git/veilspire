@@ -1,5 +1,7 @@
 // Character progression: XP, levels, and three talent trees whose nodes feed
-// live multipliers read by combat and movement. Persisted to localStorage.
+// live multipliers read by combat and movement. Kept in the save.
+
+import { readSection, writeSection } from './SaveStore.js';
 
 export const TALENTS = {
   attack: {
@@ -30,8 +32,6 @@ export const TALENTS = {
     ],
   },
 };
-
-const SAVE_KEY = 'veilspire.progress.v1';
 
 export class Progression {
   constructor(player) {
@@ -123,23 +123,18 @@ export class Progression {
   }
 
   save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
-        level: this.level, xp: this.xp, points: this.points, ranks: this.ranks,
-      }));
-    } catch { /* storage unavailable — progression stays in-memory */ }
+    writeSection('progress', {
+      level: this.level, xp: this.xp, points: this.points, ranks: this.ranks,
+    });
   }
 
   load() {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return;
-      const d = JSON.parse(raw);
-      this.level = d.level ?? 1;
-      this.xp = d.xp ?? 0;
-      this.points = d.points ?? 0;
-      Object.assign(this.ranks, d.ranks ?? {});
-    } catch { /* corrupt save — start fresh */ }
+    const d = readSection('progress');
+    if (!d) return;
+    this.level = d.level ?? 1;
+    this.xp = d.xp ?? 0;
+    this.points = d.points ?? 0;
+    Object.assign(this.ranks, d.ranks ?? {});
   }
 
   reset() {

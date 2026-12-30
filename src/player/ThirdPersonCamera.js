@@ -11,6 +11,8 @@ export class ThirdPersonCamera {
 
     this.yaw = 0.12; // slightly angled hero view of the academy at spawn
     this.pitch = 0.14;
+    this.sensitivity = 1;
+    this.invertY = false;
     this.autoFollow = true; // swing behind the player when moving (toggle: F1)
     this._manualTimer = 0;
     this.distance = 5.2;
@@ -23,11 +25,19 @@ export class ThirdPersonCamera {
     this._smoothPivot = new THREE.Vector3().copy(player.position);
   }
 
+  // Jump straight behind the player, for when they were moved rather than walked
+  snapToPlayer() {
+    this.yaw = this.player.facing + Math.PI;
+    this._smoothPivot.copy(this.player.position);
+    this._smoothPivot.y += 1.45;
+  }
+
   update(dt) {
     const input = this.input;
-    const SENS = 0.0024;
-    this.yaw -= input.mouseDX * SENS;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + input.mouseDY * SENS, -0.55, 1.25);
+    const sens = 0.0024 * this.sensitivity;
+    const sensY = this.invertY ? -sens : sens;
+    this.yaw -= input.mouseDX * sens;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + input.mouseDY * sensY, -0.55, 1.25);
 
     // Manual look suspends auto-follow for a moment
     if (Math.abs(input.mouseDX) > 0.5 || Math.abs(input.mouseDY) > 0.5) this._manualTimer = 1.2;

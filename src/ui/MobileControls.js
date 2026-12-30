@@ -229,6 +229,21 @@ export class MobileControls {
           font-size: 10px;
         }
         .mc-util .g { font-size: 15px; }
+        #mc-pause {
+          position: absolute;
+          top: max(6px, env(safe-area-inset-top));
+          right: max(108px, calc(env(safe-area-inset-right) + 96px));
+          width: 32px;
+          height: 32px;
+          border-radius: 50%;
+          border: 1px solid rgba(190, 210, 235, 0.45);
+          background: rgba(8, 12, 22, 0.6);
+          color: #e8f0fa;
+          font-size: 11px;
+          line-height: 1;
+          pointer-events: auto;
+        }
+        #mobile-controls.suspended #mc-pause { visibility: hidden; }
         #mobile-controls.suspended #mc-stick-zone,
         #mobile-controls.suspended #mc-look-zone,
         #mobile-controls.suspended #mc-actions,
@@ -550,6 +565,8 @@ export class MobileControls {
         <div id="mc-stick-base"><div id="mc-stick-knob"></div></div>
       </div>
       <div id="mc-look-zone" aria-label="Swipe to look"></div>
+
+      <button type="button" id="mc-pause" data-press="KeyP" aria-label="Pause">❚❚</button>
 
       <div id="mc-utils">
         <button type="button" class="mc-util" data-press="KeyI"><span class="g">☰</span>menu</button>

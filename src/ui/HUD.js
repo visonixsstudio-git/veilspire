@@ -98,6 +98,9 @@ export class HUD {
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
           border: 1px solid rgba(190,210,235,0.25); }
+        #saved { position: absolute; left: 28px; top: 24px; color: rgba(200,218,240,0.85);
+          font-size: 12px; letter-spacing: 1.5px; opacity: 0; transition: opacity 0.5s;
+          text-shadow: 0 1px 4px rgba(0,0,0,0.7); }
         #prompt { position: absolute; left: 50%; bottom: 165px; transform: translateX(-50%);
           color: #e8f0fa; background: rgba(10,14,24,0.7); padding: 8px 18px; border-radius: 8px;
           font-size: 15px; border: 1px solid rgba(190,210,235,0.3); display: none;
@@ -155,18 +158,18 @@ export class HUD {
       <div id="bars">
         <div class="bar" id="hp"><div class="fill"></div></div>
         <div class="bar" id="mp"><div class="fill"></div></div>
-        <div class="bar" id="ult"><div class="fill"></div><div class="ready">T — VEILBREAK</div></div>
+        <div class="bar" id="ult"><div class="fill"></div><div class="ready"><span data-key="KeyT">T</span> — VEILBREAK</div></div>
       </div>
       <div id="counterflash">PARRY</div>
       <div id="spells">
-        <div class="slot" id="slot-bolt"><div class="glyph">✦</div><div class="key">LMB / Z</div></div>
-        <div class="slot" id="slot-ward"><div class="glyph">◈</div><div class="key">RMB / X</div></div>
-        <div class="slot" id="slot-push"><div class="glyph">≋</div><div class="key">E</div></div>
-        <div class="slot" id="slot-ember"><div class="glyph">❋</div><div class="key">R</div></div>
-        <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key">C</div></div>
-        <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key">V</div></div>
-        <div class="slot karma-slot" id="slot-oath"><div class="glyph">✸</div><div class="key">B</div></div>
-        <div class="slot karma-slot" id="slot-tithe"><div class="glyph">⚱</div><div class="key">N</div></div>
+        <div class="slot" id="slot-bolt"><div class="glyph">✦</div><div class="key">LMB / <span data-key="KeyZ">Z</span></div></div>
+        <div class="slot" id="slot-ward"><div class="glyph">◈</div><div class="key">RMB / <span data-key="KeyX">X</span></div></div>
+        <div class="slot" id="slot-push"><div class="glyph">≋</div><div class="key" data-key="KeyE">E</div></div>
+        <div class="slot" id="slot-ember"><div class="glyph">❋</div><div class="key" data-key="KeyR">R</div></div>
+        <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key" data-key="KeyC">C</div></div>
+        <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key" data-key="KeyV">V</div></div>
+        <div class="slot karma-slot" id="slot-oath"><div class="glyph">✸</div><div class="key" data-key="KeyB">B</div></div>
+        <div class="slot karma-slot" id="slot-tithe"><div class="glyph">⚱</div><div class="key" data-key="KeyN">N</div></div>
       </div>
       <div id="lockon">◇</div>
       <div id="target"><div class="tname"></div>
@@ -185,18 +188,25 @@ export class HUD {
       <div id="bossbar"><div class="bname">THE HOLLOW WARDEN</div>
         <div class="btrack"><div class="bfill"></div></div>
         <div class="bphase"></div></div>
-      <div id="finisher">F — END IT</div>
+      <div id="finisher"><span data-key="KeyF">F</span> — END IT</div>
       <div id="bubbles"></div>
       <div id="toast"></div>
+      <div id="saved">✓ Progress saved</div>
       <div id="prompt"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
       <div id="shards"><span class="glyph">◆</span><span class="count">0 / 0</span></div>
       <div id="flightbadge">✦ FLIGHT</div>
-      <div id="hint">Click to enter &nbsp;·&nbsp; WASD / arrow keys move · Shift sprint · Space jump · Q dodge · G fly<br/>
-        <b>Z</b> or LMB bolt · <b>X</b> or RMB ward · E push · R ember · C frost · V levitate<br/>
-        Tab lock-on · F interact · I character · 1/2 potions · <b>T</b> Veilbreak<br/>
-        <b>B</b> Oathlight (kept clean) · <b>N</b> Bloodtithe (earned in blood)<br/>
+      <div id="hint">Click to enter &nbsp;·&nbsp; <span data-key="KeyW">W</span> <span data-key="KeyA">A</span> <span data-key="KeyS">S</span> <span data-key="KeyD">D</span> / arrow keys move
+        · <span data-key="ShiftLeft">Shift</span> sprint · <span data-key="Space">Space</span> jump
+        · <span data-key="KeyQ">Q</span> dodge · <span data-key="KeyG">G</span> fly<br/>
+        <b data-key="KeyZ">Z</b> or LMB bolt · <b data-key="KeyX">X</b> or RMB ward
+        · <span data-key="KeyE">E</span> push · <span data-key="KeyR">R</span> ember
+        · <span data-key="KeyC">C</span> frost · <span data-key="KeyV">V</span> levitate<br/>
+        <span data-key="Tab">Tab</span> lock-on · <span data-key="KeyF">F</span> interact
+        · <span data-key="KeyI">I</span> character · <span data-key="KeyP">P</span> pause
+        · 1/2 potions · <b data-key="KeyT">T</b> Veilbreak<br/>
+        <b data-key="KeyB">B</b> Oathlight (kept clean) · <b data-key="KeyN">N</b> Bloodtithe (earned in blood)<br/>
         Ward at the last instant to <b>parry</b> and reflect · mouse look (camera auto-follows)</div>
     `;
     container.appendChild(el);
@@ -237,6 +247,7 @@ export class HUD {
     this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
     this.promptEl = el.querySelector('#prompt');
+    this.savedEl = el.querySelector('#saved');
     this.bossBar = el.querySelector('#bossbar');
     this.bossFill = el.querySelector('#bossbar .bfill');
     this.bossPhase = el.querySelector('#bossbar .bphase');
@@ -267,9 +278,7 @@ export class HUD {
       }
     });
 
-    if (document.documentElement.classList.contains('touch-ui')
-        || 'ontouchstart' in window
-        || (navigator.maxTouchPoints || 0) > 0) {
+    if (document.documentElement.classList.contains('touch-ui')) {
       this.hint.innerHTML =
         'Touch controls · left stick move · right swipe look<br/>' +
         '<b>bolt</b> / <b>ward</b> / jump / dodge on the right · spells along the bottom<br/>' +
@@ -306,6 +315,12 @@ export class HUD {
     this.bannerEl.style.opacity = '1';
     clearTimeout(this._bannerTimer);
     this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
+  }
+
+  showSaved() {
+    this.savedEl.style.opacity = '1';
+    clearTimeout(this._savedTimer);
+    this._savedTimer = setTimeout(() => { this.savedEl.style.opacity = '0'; }, 1800);
   }
 
   // Project NPC speech bubbles to screen space, reusing a small element pool

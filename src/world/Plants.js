@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeRng } from '../util/noise.js';
+import { readSection, writeSection } from '../systems/SaveStore.js';
 
 // [id, x, z, itemId, count]
 const NODES = [
@@ -13,7 +14,6 @@ const NODES = [
   ['north-frost', -80, 160, 'frostLeaf', 2],
 ];
 
-const SAVE_KEY = 'veilspire.plants.v1';
 
 export class Plants {
   constructor(scene, world, spells, audio) {
@@ -137,20 +137,12 @@ export class Plants {
   }
 
   _save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify([...this.harvested]));
-    } catch {
-      // Storage can be unavailable in private browsing.
-    }
+    writeSection('plants', [...this.harvested]);
   }
 
   _load() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
-      return new Set(Array.isArray(raw) ? raw : []);
-    } catch {
-      return new Set();
-    }
+    const ids = readSection('plants');
+    return new Set(Array.isArray(ids) ? ids : []);
   }
 }
 

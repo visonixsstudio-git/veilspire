@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
+import { CASTLE_PLATEAU } from './world/Terrain.js';
 import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
@@ -17,6 +18,8 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Karma } from './systems/Karma.js';
+import { Autosave, placeName } from './systems/Autosave.js';
+import { activeSlot, eraseSlot, openSlot, slotInfo } from './systems/SaveStore.js';
 import { Profiler } from './core/Profiler.js';
 import { Equipment, GEAR } from './systems/Equipment.js';
 import { Caches } from './world/Caches.js';
@@ -25,11 +28,24 @@ import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
 import { MobileControls } from './ui/MobileControls.js';
-import { Minimap } from './ui/Minimap.js';
+import { TitleScreen } from './ui/TitleScreen.js';
+import { PauseMenu } from './ui/PauseMenu.js';
+import { SettingsPanel } from './ui/SettingsPanel.js';
+import { settings } from './systems/Settings.js';
+import { KeyBindings } from './core/KeyBindings.js';
+import { labelKeys } from './ui/KeysPanel.js';
+import { prefersTouchLayout } from './util/deviceProfile.js';
+import { Minimap, LANDMARKS } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
+
+// Recording a trailer scene must neither load a save nor write one
+const capturing = import.meta.env.DEV
+  && new URLSearchParams(window.location.search).has('capture');
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
+const bindings = new KeyBindings(settings);
+engine.input.bindings = bindings;
 const mobile = new MobileControls(container, engine.input);
 
 const world = new World(engine.scene);
@@ -102,12 +118,14 @@ const props = new PropManager(engine.scene, world);
 spells.props = props;
 // Hand-placed caches: the gear the shop will never stock
 const caches = new Caches(engine.scene, world, spells, audio);
+caches.onOpened = () => autosave.mark();
 const plants = new Plants(engine.scene, world, spells, audio);
 plants.onHarvest = (node) => {
   hud.toast(`Gathered ${node.itemId === 'emberCap' ? 'Ember Cap' : 'Frost Leaf'}`);
 };
 const boss = new HollowWarden(engine.scene, world, spells, enemies);
-enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
+if (worldState.has('bossFelled')) boss.retire();
+else enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
 hud.boss = boss;
 const progression = new Progression(player);
 const inventory = new Inventory(player);
@@ -125,9 +143,9 @@ equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.
 // Every new piece is a collection milestone worth calling out
 equipment.onFound = (g) => {
   const c = equipment.collection;
-  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press I to equip`);
+  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press ${bindings.name('KeyI')} to equip`);
 };
-equipment.equip(equipment.equipped.robe); // apply the saved robe on load
+equipment.onRobeChange(GEAR[equipment.equipped.robe]); // wear the saved robe
 
 // Branching conversations with the professor
 const dialogue = new DialogueRunner({
@@ -143,7 +161,8 @@ collectibles.onCollect = () => {
   karma.praise(1.5, 'shard');
 };
 progression.onLevelUp = (lvl) => {
-  hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
+  autosave.mark();
+  hud.banner(`LEVEL ${lvl}`, `A talent point awaits — press ${bindings.name('KeyI')}`);
   audio.castWhoosh(1.8);
 };
 progression.onXp = (amt) => hud.floatXp(amt);
@@ -154,20 +173,37 @@ const minimap = new Minimap(container, {
   player, worldState, quests, npcs, enemies, boss,
   caches, collectibles, cavern: world.cavern,
 });
+// Every system has read its part of the save by now, so the player can be put
+// back with the health and mana those parts add up to
+const autosave = new Autosave({ player, sky: world.sky, landmarks: LANDMARKS });
+autosave.onBeforeSave = () => karma.save();
+autosave.onSaved = () => hud.showSaved();
+if (!capturing && autosave.restore()) camera.snapToPlayer();
+// Closing the tab, or a phone putting the browser to sleep
+window.addEventListener('pagehide', () => autosave.save());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autosave.save();
+});
 quests.onReward = (xp) => {
+  autosave.mark();
   progression.addXp(xp, 'quest');
   karma.praise(18, 'quest');
 };
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
-boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
+boss.onFinisherReady = () => hud.toast(`The Warden is broken — press ${bindings.name('KeyF')}`);
 boss.onDefeated = () => {
+  autosave.mark();
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
   progression.addXp(600, 'boss');
   karma.praise(25, 'boss');
   inventory.add('aetherDust', 3);
   worldState.set('bossFelled');
 };
+// What the player has already done to the world stays done
+if (worldState.has('ringAwakened')) world.settlements.restoreSolved();
+if (worldState.has('chestLooted')) world.cavern.restoreLooted();
 world.settlements.onSolved = () => {
+  autosave.mark();
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
   progression.addXp(200, 'puzzle');
   karma.praise(12, 'ring');
@@ -177,12 +213,137 @@ enemies.onEnemyKilled = (enemy) => {
   quests.onEnemyKilled();
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
   karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
-  worldState.wispsSlain++;
+  worldState.recordKill();
   // Reagent drops feed the brewing loop
   if (enemy?.isGolem) inventory.add('aetherDust', 1);
   else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
   inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
 };
+
+// Title screen. Every system read its save while it was being built, so taking
+// up a different slot means loading the page again; a note left in the session
+// skips the title on the way back in.
+const SKIP_TITLE = 'veilspire.skipTitle';
+const bootedFresh = slotInfo(activeSlot()).empty;
+
+function startPlaying() {
+  title.close();
+  engine.input.setMenuOpen(false);
+  engine.input.suspended = false;
+  autosave.start();
+}
+
+function reloadInto(slot) {
+  openSlot(slot);
+  try { sessionStorage.setItem(SKIP_TITLE, '1'); } catch { /* shows the title again */ }
+  window.location.reload();
+}
+
+bindings.onChange = () => labelKeys(container, bindings);
+labelKeys(container, bindings);
+
+const settingsPanel = new SettingsPanel(container, settings, {
+  bindings,
+  needsReload: () => prefersTouchLayout() !== mobile.enabled,
+  onReload() {
+    if (title.open) { window.location.reload(); return; }
+    autosave.save();
+    reloadInto(activeSlot());
+  },
+});
+
+const title = new TitleScreen(container, {
+  onSettings: () => settingsPanel.show(),
+  onContinue(slot) {
+    if (slot !== activeSlot()) { reloadInto(slot); return; }
+    startPlaying();
+    engine.input.lockPointer();
+  },
+  onNew(slot) {
+    eraseSlot(slot);
+    if (slot !== activeSlot() || !bootedFresh) { reloadInto(slot); return; }
+    startPlaying();
+    engine.input.lockPointer();
+  },
+});
+
+function shouldSkipTitle() {
+  try {
+    const skip = sessionStorage.getItem(SKIP_TITLE) === '1';
+    sessionStorage.removeItem(SKIP_TITLE);
+    return skip;
+  } catch { return false; }
+}
+
+if (!capturing) {
+  if (shouldSkipTitle()) {
+    startPlaying();
+  } else {
+    title.show();
+    engine.input.setMenuOpen(true);
+  }
+}
+
+const pause = new PauseMenu(container, {
+  onResume: resumeGame,
+  onSettings: () => settingsPanel.show(),
+  onQuit() {
+    autosave.save();
+    window.location.reload(); // which comes back to the title
+  },
+});
+
+const panelOpen = () => dialogue.active || shop.open || charPanel.open;
+
+function pauseGame() {
+  if (title.open || pause.open || capturing) return;
+  autosave.save();
+  engine.paused = true;
+  engine.input.suspended = true;
+  engine.input.setMenuOpen(true);
+  mobile.update(); // let go of the stick
+  audio.setPaused(true);
+  pause.show(placeName(player.position.x, player.position.z, LANDMARKS));
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function resumeGame() {
+  pause.hide();
+  engine.paused = false;
+  engine.input.setMenuOpen(false);
+  audio.setPaused(false);
+  engine.input.lockPointer();
+}
+
+// Escape and switching windows both take the mouse away without telling the
+// game anything else. Panels let go of it on purpose, so those do not count.
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && !panelOpen()) pauseGame();
+});
+
+const titleFocus = new THREE.Vector3(CASTLE_PLATEAU.x, 0, CASTLE_PLATEAU.z);
+titleFocus.y = world.groundHeight(titleFocus.x, titleFocus.z);
+
+// Behind the title the valley goes on with its weather, and nothing else
+function updateTitle(dt, elapsed) {
+  if (settingsPanel.open) settingsPanel.update(engine.input);
+  else title.update(engine.input);
+  engine.input.suspended = true;
+  weather.update(dt, elapsed);
+  world.update(dt, elapsed, weather, titleFocus);
+  world.sky.setFocus(titleFocus);
+  audio.update(dt, 1);
+}
+
+// A slow drift from side to side, looking up the approach at the academy
+function frameTitle(elapsed) {
+  const angle = 0.25 + Math.sin(elapsed * 0.045) * 0.5;
+  const x = titleFocus.x + Math.sin(angle) * 125;
+  const z = titleFocus.z + Math.cos(angle) * 125;
+  const y = Math.max(titleFocus.y + 14, world.groundHeight(x, z) + 12);
+  engine.camera.position.set(x, y, z);
+  engine.camera.lookAt(titleFocus.x, titleFocus.y + 22, titleFocus.z);
+}
 
 const listenerDir = new THREE.Vector3();
 
@@ -195,7 +356,16 @@ profiler.onTierChange = (t) => {
   world.sky.sun.shadow.map?.dispose();
   world.sky.sun.shadow.map = null;
 };
-profiler.applyTier(engine.renderer, engine.bloom); // honour the starting tier
+
+// Settings, applied once now and again whenever one changes
+const applySetting = {
+  volume: (v) => audio.setVolume(v),
+  graphics: (v) => profiler.setGraphics(v),
+  sensitivity: (v) => { camera.sensitivity = v; },
+  invertY: (v) => { camera.invertY = v; },
+};
+for (const [name, apply] of Object.entries(applySetting)) apply(settings.get(name));
+settings.onChange((name, value) => applySetting[name]?.(value));
 
 // Point lights are expensive, and how expensive depends on how many are lit:
 // three.js compiles the count into every material, so a light flicking on or
@@ -210,6 +380,20 @@ engine.scene.traverse((o) => { if (o.isPointLight) allPointLights.push(o); });
 const lightRank = allPointLights.map((l) => ({ l, d: 0 }));
 let lightCullTimer = 0;
 const _lightPos = new THREE.Vector3();
+
+// Hand the light pool to whichever lamps are nearest, on a slow cadence
+function poolLights(dt) {
+  lightCullTimer -= dt;
+  if (lightCullTimer > 0) return;
+  lightCullTimer = 0.25;
+  for (const e of lightRank) {
+    e.l.getWorldPosition(_lightPos);
+    e.d = _lightPos.distanceToSquared(engine.camera.position);
+  }
+  lightRank.sort((a, b) => a.d - b.d);
+  for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
+  profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
+}
 
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
@@ -260,6 +444,16 @@ world.sky.refreshEnvironment(engine.renderer);
 
 engine.addSystem({
   update(rawDt, elapsed) {
+    if (title.open) {
+      updateTitle(rawDt, elapsed);
+      return;
+    }
+    // Escape closes an open panel first, and only then pauses
+    if (!pause.open && !panelOpen()
+        && (engine.input.wasPressed('Escape') || engine.input.wasPressed('KeyP'))) pauseGame();
+    else if (settingsPanel.open) settingsPanel.update(engine.input);
+    else if (pause.open) pause.update(rawDt, engine.input);
+    if (pause.open) return;
     // Slow-mo during the finisher, easing back to normal as it ends
     let dt = rawDt;
     if (cinematic.active) {
@@ -270,6 +464,7 @@ engine.addSystem({
       parrySlow -= rawDt;
       dt = rawDt * 0.35; // the parry beat
     }
+    autosave.update(rawDt);
     weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
     karma.update(dt);
@@ -289,7 +484,7 @@ engine.addSystem({
     const cav = world.cavern;
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
     // A conversation owns the controls, but the world keeps living around it
-    engine.input.suspended = dialogue.active || shop.open || charPanel.open;
+    engine.input.suspended = panelOpen();
     mobile.update();
     if (dialogue.active) {
       dialoguePanel.update();
@@ -307,14 +502,15 @@ engine.addSystem({
     // Talking to a student takes priority only when nothing else is in reach
     const speaker = (nearChest || body || cache || plant || merchant)
       ? null : npcs.nearestSpeaker(player.position);
-    hud.setPrompt(shop.open ? null
-      : nearChest ? 'F — open the warded chest'
-      : body ? 'F — search the body'
-      : cache ? 'F — open the cache'
-      : plant ? 'F — harvest plant'
-      : professor ? 'F — speak with Professor Maelis'
-      : merchant ? 'F — trade with Bramwell'
-      : speaker ? 'F — speak' : null);
+    const offer = shop.open ? null
+      : nearChest ? 'open the warded chest'
+      : body ? 'search the body'
+      : cache ? 'open the cache'
+      : plant ? 'harvest plant'
+      : professor ? 'speak with Professor Maelis'
+      : merchant ? 'trade with Bramwell'
+      : speaker ? 'speak' : null;
+    hud.setPrompt(offer && `${bindings.name('KeyF')} — ${offer}`);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
     } else if (body && engine.input.wasPressed('KeyF')) {
@@ -331,6 +527,8 @@ engine.addSystem({
       npcs.converse(speaker);
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
+      worldState.set('chestLooted');
+      autosave.mark();
       inventory.add('emberCap', 3);
       inventory.add('frostLeaf', 3);
       inventory.add('aetherDust', 2);
@@ -380,7 +578,13 @@ engine.addSystem({
     const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
   },
-  lateUpdate(dt) {
+  lateUpdate(dt, elapsed) {
+    if (title.open) {
+      frameTitle(elapsed);
+      poolLights(dt);
+      return;
+    }
+    if (pause.open) return;
     // Cinematic camera: slow orbit framing the Warden and the player
     if (cinematic.active) {
       const t = cinematic.t;
@@ -414,18 +618,7 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
-    // Hand the light pool to whichever lamps are nearest, on a slow cadence
-    lightCullTimer -= dt;
-    if (lightCullTimer <= 0) {
-      lightCullTimer = 0.25;
-      for (const e of lightRank) {
-        e.l.getWorldPosition(_lightPos);
-        e.d = _lightPos.distanceToSquared(engine.camera.position);
-      }
-      lightRank.sort((a, b) => a.d - b.d);
-      for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
-      profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
-    }
+    poolLights(dt);
     if (engine.input.wasPressed('F3')) profiler.toggle();
     // Pointer lock swallows clicks on the HUD, so '?' does the same job as
     // the button without having to leave the game first
@@ -461,7 +654,7 @@ if (import.meta.env.DEV) {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
-    minimap,
+    minimap, autosave, title, pause, settings, settingsPanel, bindings,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);
     },

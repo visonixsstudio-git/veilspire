@@ -100,6 +100,8 @@ try {
       if (message.type() === 'error') errors.push(message.text());
     });
 
+    // These checks are about the game itself, not the title screen
+    await page.addInitScript(() => sessionStorage.setItem('veilspire.skipTitle', '1'));
     await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__game?.player, null, {
       timeout: 20000,
@@ -150,8 +152,8 @@ try {
         game.player.swimming = true;
         game.player.takeDamage(1);
         const savedKarma = JSON.parse(
-          localStorage.getItem('veilspire.karma.v1') || 'null',
-        );
+          localStorage.getItem('veilspire.save.1') || 'null',
+        )?.sections.karma;
         const atStart = Math.abs(game.player.position.x - game.player.startPosition.x) < 0.001
           && Math.abs(game.player.position.y - game.player.startPosition.y) < 0.001
           && Math.abs(game.player.position.z - game.player.startPosition.z) < 0.001;

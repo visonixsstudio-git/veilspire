@@ -41,6 +41,15 @@ describe('Input mobile injectors', () => {
     assert.equal(isCompactViewport(768, 1024), false);
   });
 
+  it('opening a menu lets go of held keys', () => {
+    const input = new Input(fakeDom());
+    input.keys.add('KeyW');
+    input.hold('ShiftLeft');
+    input.setMenuOpen(true);
+    assert.equal(input.isDown('KeyW'), false);
+    assert.equal(input.isDown('ShiftLeft'), false);
+  });
+
   it('hold and release drive movement without keyboard events', () => {
     const input = new Input(fakeDom());
     input.hold('KeyW');

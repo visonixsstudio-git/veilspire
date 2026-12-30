@@ -1,15 +1,20 @@
 // First quest loop: talk to Professor Maelis at the gate (F to interact),
 // accept "Cull the Corruption" (slay 5 wisp-fiends), track progress, reward.
 
+import { readSection, writeSection } from '../systems/SaveStore.js';
+
+const REWARD_MANA = 25;
+
 export class QuestSystem {
   constructor(container, player, npcs, input) {
     this.player = player;
     this.npcs = npcs;
     this.input = input;
-    this.state = 'none'; // none -> offered -> active -> done -> rewarded
+    this._state = 'none'; // none -> offered -> active -> done -> rewarded
     this.kills = 0;
     this.required = 5;
     this.dialogOpen = false;
+    this.load();
 
     const el = document.createElement('div');
     el.innerHTML = `
@@ -52,10 +57,31 @@ export class QuestSystem {
     this.trackerProg = el.querySelector('#tracker .prog');
   }
 
+  // The dialogue tree moves the quest along by assigning here
+  get state() { return this._state; }
+  set state(next) {
+    this._state = next;
+    this.save();
+  }
+
+  save() {
+    writeSection('quest', { state: this._state, kills: this.kills });
+  }
+
+  load() {
+    const d = readSection('quest');
+    if (!d) return;
+    this._state = d.state ?? 'none';
+    this.kills = d.kills ?? 0;
+    // The reward is part of the player, who starts each session from scratch
+    if (this._state === 'rewarded') this.player.maxMana += REWARD_MANA;
+  }
+
   onEnemyKilled() {
     if (this.state !== 'active') return;
     this.kills++;
     if (this.kills >= this.required) this.state = 'done';
+    else this.save();
   }
 
   openDialog(text, choices) {
@@ -99,7 +125,7 @@ export class QuestSystem {
           label: 'Thank you, Professor.',
           action: () => {
             this.state = 'rewarded';
-            this.player.maxMana += 25;
+            this.player.maxMana += REWARD_MANA;
             this.player.mana = this.player.maxMana;
             this.onReward?.(150);
           },

@@ -27,6 +27,8 @@ existing game, film, book, publisher, or entertainment franchise.
   objectives, unopened treasure, and living enemies
 - Harvestable Ember Caps and Frost Leaves for the brewing loop
 - Procedurally synthesized ambience and effects
+- Three save slots with autosave, a title screen, a pause menu, settings for
+  volume, graphics and look sensitivity, and keys you can change
 - Local-only save data with no account, analytics, advertising, or remote API
 
 ## Requirements
@@ -66,8 +68,11 @@ local verification, not as a production server.
 | Lock on / interact / fly | Tab / F / G |
 | Character panel / potions | I / 1 or 2 |
 | Veilbreak | T |
+| Pause | Esc or P |
 | Controls panel / profiler | ? or `/` / F3 |
 | Touch devices | Left stick to move, swipe the right side to look, and use the on-screen action/spell buttons |
+
+Most keys can be changed under Settings, from the title screen or the pause menu.
 
 ## GitHub Pages
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GEAR } from '../systems/Equipment.js';
+import { readSection, writeSection } from '../systems/SaveStore.js';
 
 // Hidden caches: strongboxes, satchels and urns tucked into the corners of the
 // valley. Each one is hand-placed with fixed contents, so finding a particular
@@ -25,8 +26,6 @@ const CACHES = [
   ['northridge', -104, 136, 'urn', { crowns: 65, items: { aetherDust: 1 } }],
   ['southcrag', 146, -104, 'satchel', { crowns: 90, items: { emberCap: 1, frostLeaf: 1, aetherDust: 1 } }],
 ];
-
-const SAVE_KEY = 'veilspire.caches.v1';
 
 const WOOD = new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.85 });
 const IRON = new THREE.MeshStandardMaterial({ color: 0x33302c, roughness: 0.5, metalness: 0.6 });
@@ -149,12 +148,11 @@ export class Caches {
   }
 
   _save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify([...this.opened])); }
-    catch { /* storage unavailable */ }
+    writeSection('caches', [...this.opened]);
   }
 
   _load() {
-    try { return new Set(JSON.parse(localStorage.getItem(SAVE_KEY) ?? '[]')); }
-    catch { return new Set(); }
+    const ids = readSection('caches');
+    return new Set(Array.isArray(ids) ? ids : []);
   }
 }

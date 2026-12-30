@@ -16,18 +16,28 @@ export class Input {
     this.mousePressed = new Set();
     this.pointerLocked = false;
     this.touchMode = false;
+    this.menuOpen = false;
+    this.bindings = null; // set once the player's settings are read
     this._menuCodes = new Set([
       'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyI',
     ]);
 
     window.addEventListener('keydown', (e) => {
+      // A menu is an ordinary page: Tab, Space and Enter work its buttons, and
+      // only Escape is of interest to the game
+      if (this.menuOpen) {
+        if (e.code === 'Escape' && !e.repeat) this.pressed.add(e.code);
+        return;
+      }
       // Tab is lock-on; arrows and space are movement, not page scrolling
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.repeat) return;
-      this.keys.add(e.code);
-      this.pressed.add(e.code);
+      const code = this._action(e.code);
+      if (!code) return;
+      this.keys.add(code);
+      this.pressed.add(code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => this.keys.delete(this._action(e.code)));
     window.addEventListener('blur', () => {
       this.keys.clear();
       this._virtualHold.clear();
@@ -37,9 +47,7 @@ export class Input {
 
     this.dom.addEventListener('mousedown', (e) => {
       // Pointer lock is unavailable and disruptive on touch devices.
-      if (!this.touchMode && !this.pointerLocked) {
-        this.dom.requestPointerLock({ unadjustedMovement: true }).catch?.(() => this.dom.requestPointerLock());
-      }
+      if (!this.pointerLocked) this.lockPointer();
       this.mouseButtons.add(e.button);
       this.mousePressed.add(e.button);
     });
@@ -53,6 +61,25 @@ export class Input {
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.dom;
     });
+  }
+
+  _action(key) { return this.bindings ? this.bindings.resolve(key) : key; }
+
+  // The browser only allows this from a click or key press, and refuses for a
+  // moment after Escape. Being refused is fine: clicking the game tries again.
+  lockPointer() {
+    if (this.touchMode) return;
+    const refused = () => {};
+    this.dom.requestPointerLock({ unadjustedMovement: true })
+      ?.catch?.(() => this.dom.requestPointerLock()?.catch?.(refused));
+  }
+
+  setMenuOpen(open) {
+    if (this.menuOpen === open) return;
+    this.menuOpen = open;
+    this.keys.clear();
+    this.mouseButtons.clear();
+    this.releaseVirtualKeys();
   }
 
   hold(code) {

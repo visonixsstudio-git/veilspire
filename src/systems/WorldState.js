@@ -1,6 +1,8 @@
 // What the valley remembers about the player. NPC dialogue reads these flags,
 // so the world comments on what you have actually done.
 
+import { readSection, writeSection } from './SaveStore.js';
+
 export class WorldState {
   constructor() {
     this.flags = {
@@ -12,9 +14,30 @@ export class WorldState {
     };
     this.shardsFound = 0;
     this.wispsSlain = 0;
+    this.load();
   }
 
-  set(flag, value = true) { this.flags[flag] = value; }
+  set(flag, value = true) {
+    this.flags[flag] = value;
+    this.save();
+  }
+
+  recordKill() {
+    this.wispsSlain++;
+    this.save();
+  }
+
+  save() {
+    writeSection('world', { flags: this.flags, wispsSlain: this.wispsSlain });
+  }
+
+  load() {
+    const d = readSection('world');
+    if (!d) return;
+    Object.assign(this.flags, d.flags ?? {});
+    this.wispsSlain = d.wispsSlain ?? 0;
+  }
+
   has(flag) { return !!this.flags[flag]; }
 
   // A short label for the player's current standing, used to pick greetings

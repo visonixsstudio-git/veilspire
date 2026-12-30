@@ -125,6 +125,14 @@ export class HollowWarden {
 
   get healthFrac() { return Math.max(0, this.hp / this.maxHp); }
 
+  // Already beaten in an earlier session: leave the arena empty
+  retire() {
+    this.dead = true;
+    this.removed = true;
+    this.scene.remove(this.group);
+    this.scene.remove(this.beam);
+  }
+
   takeHit(damage, fromDir, knockbackForce = 0) {
     if (this.dead || this.finisherPlaying) return;
     if (this.state === 'dormant') this.state = 'fight';
