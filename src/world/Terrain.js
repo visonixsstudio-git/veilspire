@@ -172,51 +172,58 @@ float tNoise(vec2 p) {
     if (this._shader) this._shader.uniforms.uSnow.value = s;
   }
 
-  // Draped ribbon following a line of points, sampled densely and offset just
-  // above the terrain to avoid z-fighting. `colorAt` paints it as it goes.
+  // The ground as it is drawn: flat triangles between samples a few metres
+  // apart, which on a slope is not quite what terrainHeight says
+  _drawnHeight(x, z) {
+    const cell = SIZE / SEGMENTS;
+    const gx = (x + SIZE / 2) / cell, gz = (z + SIZE / 2) / cell;
+    const ix = Math.floor(gx), iz = Math.floor(gz);
+    const fx = gx - ix, fz = gz - iz;
+    const pos = this.mesh.geometry.attributes.position;
+    const at = (cx, cz) => pos.getY(cz * (SEGMENTS + 1) + cx);
+    const east = at(ix + 1, iz), south = at(ix, iz + 1);
+    if (fx + fz <= 1) {
+      const corner = at(ix, iz);
+      return corner + (east - corner) * fx + (south - corner) * fz;
+    }
+    const corner = at(ix + 1, iz + 1);
+    return corner + (south - corner) * (1 - fx) + (east - corner) * (1 - fz);
+  }
+
+  // A ribbon laid over the ground along a line of points, curving through them
+  // and fading out at the sides. `colorAt` paints it as it goes.
   buildPathRibbon(points, colorAt) {
+    const curve = new THREE.CatmullRomCurve3(
+      points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
+    const rows = Math.ceil(curve.getLength() / 1.5);
     const positions = [];
     const colors = [];
-    const tint = new THREE.Color();
-    const uvs = [];
     const indices = [];
-    const halfW = 1.7;
-    let ring = 0;
-    for (let i = 0; i < points.length - 1; i++) {
-      const [ax, az] = points[i], [bx, bz] = points[i + 1];
-      const segLen = Math.hypot(bx - ax, bz - az);
-      const steps = Math.max(2, Math.ceil(segLen / 2));
-      for (let sIdx = 0; sIdx <= steps; sIdx++) {
-        if (i > 0 && sIdx === 0) continue; // shared with previous segment end
-        const t = sIdx / steps;
-        const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-        // Direction (smoothed by neighboring segment at joints)
-        let dx = bx - ax, dz = bz - az;
-        const dl = Math.hypot(dx, dz);
-        dx /= dl; dz /= dl;
-        const nx = -dz, nz = dx; // perpendicular
-        for (const side of [-1, 1]) {
-          const px = x + nx * halfW * side, pz = z + nz * halfW * side;
-          const py = terrainHeight(px, pz);
-          positions.push(px, py + 0.07, pz);
-          colors.push(...colorAt(px, pz, py, tint).toArray());
-          uvs.push(side * 0.5 + 0.5, ring * 0.25);
-        }
-        if (ring > 0) {
-          const b0 = (ring - 1) * 2, b1 = ring * 2;
-          indices.push(b0, b1, b0 + 1, b0 + 1, b1, b1 + 1);
-        }
-        ring++;
-      }
+    const at = new THREE.Vector3(), along = new THREE.Vector3();
+    const tint = new THREE.Color();
+    for (let row = 0; row <= rows; row++) {
+      curve.getPointAt(row / rows, at);
+      curve.getTangentAt(row / rows, along);
+      const wear = fbm2D(at.x * 0.3, at.z * 0.3, { octaves: 2, seed: 63 }) * 0.7;
+      [-1, -0.55, 0.55, 1].forEach((side, column) => {
+        const off = side * (1.7 + wear);
+        const x = at.x - along.z * off, z = at.z + along.x * off;
+        const y = this._drawnHeight(x, z);
+        positions.push(x, y + 0.06, z);
+        const { r, g, b } = colorAt(x, z, y, tint);
+        colors.push(r, g, b, Math.abs(side) === 1 ? 0 : 0.85);
+        if (row === 0 || column === 0) return;
+        const here = row * 4 + column, before = here - 4;
+        indices.push(before - 1, before, here - 1, before, here, here - 1);
+      });
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 4));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.95,
+      vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     const mesh = new THREE.Mesh(geo, mat);

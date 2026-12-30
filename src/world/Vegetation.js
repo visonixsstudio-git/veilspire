@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   terrainHeight, valleyHeight, WATER_LEVEL, CASTLE_PLATEAU, LAKE, distanceToPath,
 } from './Terrain.js';
-import { frostAt, isReshaped } from './frostpeak/mountain.js';
+import { distanceToTrail, frostAt, isReshaped } from './frostpeak/mountain.js';
 import { makeRng, fbm2D } from '../util/noise.js';
 import { opt } from '../util/perfFlags.js';
 
@@ -314,7 +314,7 @@ export class Vegetation {
     const yaw = this.grassData[gi * 4 + 2], s = this.grassData[gi * 4 + 3];
     const h = terrainHeight(x, z);
     let scale = s;
-    if (h < WATER_LEVEL + 0.6 || h > 70 || distanceToPath(x, z) < 2.2 ||
+    if (h < WATER_LEVEL + 0.6 || h > 70 || distanceToPath(x, z) < 2.2 || distanceToTrail(x, z) < 2.2 ||
         Math.hypot(x - CASTLE_PLATEAU.x - 2, z - CASTLE_PLATEAU.z - 8) < 39 ||
         this.insideBuilding(x, z) || frostAt(x, z, h) > 0.2 ||
         Math.abs(terrainHeight(x + 2, z) - h) + Math.abs(terrainHeight(x, z + 2) - h) > 2.0) {
