@@ -50,6 +50,8 @@ export class HUD {
         <div class="slot" id="slot-ward"><div class="glyph">◈</div><div class="key">RMB / X</div></div>
         <div class="slot" id="slot-push"><div class="glyph">≋</div><div class="key">E</div></div>
         <div class="slot" id="slot-ember"><div class="glyph">❋</div><div class="key">R</div></div>
+        <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key">C</div></div>
+        <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key">V</div></div>
       </div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
@@ -62,6 +64,7 @@ export class HUD {
     this.vignette = el.querySelector('#vignette');
     this.slotPush = el.querySelector('#slot-push');
     this.slotEmber = el.querySelector('#slot-ember');
+    this.slotFrost = el.querySelector('#slot-frost');
     this.flightBadge = el.querySelector('#flightbadge');
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
@@ -87,6 +90,7 @@ export class HUD {
     if (this.spells) {
       this.slotPush.classList.toggle('cooling', this.spells.pushCooldown > 0);
       this.slotEmber.classList.toggle('cooling', this.spells.emberCooldown > 0);
+      this.slotFrost.classList.toggle('cooling', this.spells.frostCooldown > 0);
 
     }
   }

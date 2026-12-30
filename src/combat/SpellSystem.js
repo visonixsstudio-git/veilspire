@@ -17,11 +17,14 @@ export class SpellSystem {
     this.input = input;
     this.onShake = null; // set by main to trigger camera shake
     this.enemies = null; // EnemyManager, wired in main
+    this.props = null;   // PropManager, wired in main
+    this.heldProp = null;
 
     this.bolts = [];
     this.cooldown = 0;
     this.pushCooldown = 0;
     this.emberCooldown = 0;
+    this.frostCooldown = 0;
     this.decals = [];
 
     // Shared assets
@@ -150,6 +153,89 @@ export class SpellSystem {
     this.spawnBurst(origin.clone().addScaledVector(fwd, 1.5), 20, 6, 0xbfe4ff);
   }
 
+  castFrostLash() {
+    if (this.frostCooldown > 0) return;
+    if (!this.player.spendMana(20)) return;
+    this.frostCooldown = 5;
+    this.player.model.triggerCast();
+    this.onShake?.(0.15);
+    this.audio?.castWhoosh(1.6);
+
+    const fwd = this._tmp.set(Math.sin(this.player.facing), 0, Math.cos(this.player.facing));
+    const origin = this.player.position.clone();
+    origin.y += 1.1;
+    // Frost spray particles along the cone
+    for (let i = 0; i < 6; i++) {
+      const p = origin.clone().addScaledVector(fwd, 1.5 + i * 2.1);
+      this.spawnBurst(p, 14, 3.5, 0xcfe8ff, 0.7);
+    }
+    if (this.enemies) {
+      for (const e of this._hits(origin, 14)) {
+        const to = e.position.clone().sub(origin);
+        const d = to.length();
+        to.normalize();
+        if (to.dot(fwd) > 0.65) {
+          e.takeHit(8, to, 2);
+          e.applyFreeze(2.6 + (this.player.mods?.freezeBonus ?? 0));
+          this.spawnBurst(e.position, 18, 4, 0xcfe8ff);
+        }
+      }
+    }
+  }
+
+  // Levitate: V grabs the nearest prop, it orbits ahead of the wand.
+  // Pressing V again (or LMB) hurls it along the aim line.
+  toggleLevitate() {
+    if (this.heldProp) { this.hurlHeld(); return; }
+    if (!this.props) return;
+    const origin = this.player.position.clone();
+    origin.y += 1.0;
+    const p = this.props.nearest(origin, 12);
+    if (!p) return;
+    if (!this.player.spendMana(10)) return;
+    this.heldProp = p;
+    p.held = true;
+    p.grounded = false;
+    p.velocity.set(0, 0, 0);
+    this.player.model.triggerCast();
+    this.audio?.castWhoosh(1.4);
+    this.spawnBurst(p.position, 16, 3, 0x9fd8ff, 0.7);
+  }
+
+  hurlHeld() {
+    const p = this.heldProp;
+    if (!p) return;
+    this.heldProp = null;
+    p.held = false;
+    this.camera.getWorldDirection(this._aimDir);
+    p.applyImpulse(this._aimDir, 26);
+    this.player.model.triggerCast();
+    this.audio?.castWhoosh(0.9);
+    this.onShake?.(0.1);
+  }
+
+  updateLevitate(dt, elapsed) {
+    const p = this.heldProp;
+    if (!p) return;
+    if (p.broken) { this.heldProp = null; return; }
+    // Float it ahead of the player at chest height, bobbing and turning
+    const fwd = this._tmp.set(Math.sin(this.player.facing), 0, Math.cos(this.player.facing));
+    const want = this.player.position.clone().addScaledVector(fwd, 3.4);
+    want.y += 2.15 + Math.sin(elapsed * 2.2) * 0.14;
+    p.position.lerp(want, 1 - Math.exp(-9 * dt));
+    p.mesh.position.copy(p.position);
+    p.mesh.rotation.y += dt * 1.4;
+    p.mesh.rotation.x = Math.sin(elapsed * 1.6) * 0.18;
+    // Sustained cost; drops when mana runs dry
+    this.player.mana -= dt * 5;
+    if (this.player.mana <= 0) {
+      this.player.mana = 0;
+      this.heldProp = null;
+      p.held = false;
+      p.grounded = false;
+    }
+  }
+
   castEmberBurst() {
     if (this.emberCooldown > 0) return;
     if (!this.player.spendMana(30)) return;
@@ -250,12 +336,21 @@ export class SpellSystem {
     this.cooldown -= dt;
     this.pushCooldown -= dt;
     this.emberCooldown -= dt;
+    this.frostCooldown -= dt;
     // Arc Bolt: hold LMB (needs pointer lock) or Z.
     const attackHeld = (this.input.isMouseDown(0) && this.input.pointerLocked)
       || this.input.isDown('KeyZ');
-    if (attackHeld) this.castBolt();
+    const attackPressed = this.input.wasMousePressed(0) || this.input.wasPressed('KeyZ');
+    if (this.heldProp) {
+      if (attackPressed) this.hurlHeld();
+    } else if (attackHeld) {
+      this.castBolt();
+    }
+    if (this.input.wasPressed('KeyV')) this.toggleLevitate();
+    this.updateLevitate(dt, performance.now() * 0.001);
     if (this.input.wasPressed('KeyE')) this.castForcePush();
     if (this.input.wasPressed('KeyR')) this.castEmberBurst();
+    if (this.input.wasPressed('KeyC')) this.castFrostLash();
     this.updateWard(dt);
 
     // Ward flash on block
