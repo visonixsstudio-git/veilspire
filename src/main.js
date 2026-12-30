@@ -14,6 +14,8 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Equipment } from './systems/Equipment.js';
+import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
+import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
 
 const container = document.getElementById('app');
@@ -60,6 +62,11 @@ equipment.onFound = (g) => {
 };
 equipment.equip(equipment.equipped.robe); // apply the saved robe on load
 
+// Branching conversations with the professor
+const dialogue = new DialogueRunner({
+  worldState, inventory, progression, hud, equipment, player, quests: null,
+});
+const dialoguePanel = new DialoguePanel(container, dialogue, engine.input);
 hud.progression = progression;
 
 // XP flows from every source of accomplishment
@@ -145,13 +152,23 @@ engine.addSystem({
     // Chest: F to open when standing close, showers reagents and a potion
     const cav = world.cavern;
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
-    engine.input.suspended = charPanel.open;
+    // A conversation owns the controls, but the world keeps living around it
+    engine.input.suspended = dialogue.active || charPanel.open;
+    if (dialogue.active) {
+      dialoguePanel.update();
+      hud.setPrompt(null);
+      return;
+    }
+    const professor = npcs.availableProfessor(player.position);
     // Talking to a student takes priority only when nothing else is in reach
     const speaker = nearChest
       ? null : npcs.nearestSpeaker(player.position);
     hud.setPrompt(nearChest ? 'F — open the warded chest'
+      : professor ? 'F — speak with Professor Maelis'
       : speaker ? 'F — speak' : null);
-    if (speaker && engine.input.wasPressed('KeyF')) {
+    if (professor && engine.input.wasPressed('KeyF')) {
+      dialogue.start(MAELIS_TREE);
+    } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
