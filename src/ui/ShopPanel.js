@@ -49,7 +49,7 @@ export class ShopPanel {
         <h3>wands</h3><div class="row wands"></div>
         <h3>amulets</h3><div class="row amulets"></div>
         <h3>robes</h3><div class="row robes"></div>
-        <div class="foot"><span>Click to buy, sell or equip</span><span>F / Esc — leave</span></div>
+        <div class="foot"><span>Click to buy, sell or equip</span><span><span data-key="KeyF">F</span> / Esc — leave</span></div>
       </div></div>
     `;
     container.appendChild(el);

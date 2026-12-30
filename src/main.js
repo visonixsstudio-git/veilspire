@@ -32,6 +32,8 @@ import { TitleScreen } from './ui/TitleScreen.js';
 import { PauseMenu } from './ui/PauseMenu.js';
 import { SettingsPanel } from './ui/SettingsPanel.js';
 import { settings } from './systems/Settings.js';
+import { KeyBindings } from './core/KeyBindings.js';
+import { labelKeys } from './ui/KeysPanel.js';
 import { prefersTouchLayout } from './util/deviceProfile.js';
 import { Minimap, LANDMARKS } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
@@ -42,6 +44,8 @@ const capturing = import.meta.env.DEV
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
+const bindings = new KeyBindings(settings);
+engine.input.bindings = bindings;
 const mobile = new MobileControls(container, engine.input);
 
 const world = new World(engine.scene);
@@ -139,7 +143,7 @@ equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.
 // Every new piece is a collection milestone worth calling out
 equipment.onFound = (g) => {
   const c = equipment.collection;
-  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press I to equip`);
+  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press ${bindings.name('KeyI')} to equip`);
 };
 equipment.onRobeChange(GEAR[equipment.equipped.robe]); // wear the saved robe
 
@@ -158,7 +162,7 @@ collectibles.onCollect = () => {
 };
 progression.onLevelUp = (lvl) => {
   autosave.mark();
-  hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
+  hud.banner(`LEVEL ${lvl}`, `A talent point awaits — press ${bindings.name('KeyI')}`);
   audio.castWhoosh(1.8);
 };
 progression.onXp = (amt) => hud.floatXp(amt);
@@ -186,7 +190,7 @@ quests.onReward = (xp) => {
   karma.praise(18, 'quest');
 };
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
-boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
+boss.onFinisherReady = () => hud.toast(`The Warden is broken — press ${bindings.name('KeyF')}`);
 boss.onDefeated = () => {
   autosave.mark();
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
@@ -235,7 +239,11 @@ function reloadInto(slot) {
   window.location.reload();
 }
 
+bindings.onChange = () => labelKeys(container, bindings);
+labelKeys(container, bindings);
+
 const settingsPanel = new SettingsPanel(container, settings, {
+  bindings,
   needsReload: () => prefersTouchLayout() !== mobile.enabled,
   onReload() {
     if (title.open) { window.location.reload(); return; }
@@ -494,14 +502,15 @@ engine.addSystem({
     // Talking to a student takes priority only when nothing else is in reach
     const speaker = (nearChest || body || cache || plant || merchant)
       ? null : npcs.nearestSpeaker(player.position);
-    hud.setPrompt(shop.open ? null
-      : nearChest ? 'F — open the warded chest'
-      : body ? 'F — search the body'
-      : cache ? 'F — open the cache'
-      : plant ? 'F — harvest plant'
-      : professor ? 'F — speak with Professor Maelis'
-      : merchant ? 'F — trade with Bramwell'
-      : speaker ? 'F — speak' : null);
+    const offer = shop.open ? null
+      : nearChest ? 'open the warded chest'
+      : body ? 'search the body'
+      : cache ? 'open the cache'
+      : plant ? 'harvest plant'
+      : professor ? 'speak with Professor Maelis'
+      : merchant ? 'trade with Bramwell'
+      : speaker ? 'speak' : null;
+    hud.setPrompt(offer && `${bindings.name('KeyF')} — ${offer}`);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
     } else if (body && engine.input.wasPressed('KeyF')) {
@@ -645,7 +654,7 @@ if (import.meta.env.DEV) {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
-    minimap, autosave, title, pause, settings, settingsPanel,
+    minimap, autosave, title, pause, settings, settingsPanel, bindings,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);
     },

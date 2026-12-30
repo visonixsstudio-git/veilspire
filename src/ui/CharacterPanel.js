@@ -72,7 +72,7 @@ export class CharacterPanel {
         <div class="bag" id="cs-bag"></div>
         <h3 class="sechead">brewing</h3>
         <div class="brews" id="cs-brews"></div>
-        <div class="footer"><span id="cs-shards"></span><span>I / Esc — close</span></div>
+        <div class="footer"><span id="cs-shards"></span><span><span data-key="KeyI">I</span> / Esc — close</span></div>
       </div></div>
     `;
     container.appendChild(el);

@@ -17,6 +17,7 @@ export class Input {
     this.pointerLocked = false;
     this.touchMode = false;
     this.menuOpen = false;
+    this.bindings = null; // set once the player's settings are read
     this._menuCodes = new Set([
       'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyI',
     ]);
@@ -31,10 +32,12 @@ export class Input {
       // Tab is lock-on; arrows and space are movement, not page scrolling
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.repeat) return;
-      this.keys.add(e.code);
-      this.pressed.add(e.code);
+      const code = this._action(e.code);
+      if (!code) return;
+      this.keys.add(code);
+      this.pressed.add(code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => this.keys.delete(this._action(e.code)));
     window.addEventListener('blur', () => {
       this.keys.clear();
       this._virtualHold.clear();
@@ -59,6 +62,8 @@ export class Input {
       this.pointerLocked = document.pointerLockElement === this.dom;
     });
   }
+
+  _action(key) { return this.bindings ? this.bindings.resolve(key) : key; }
 
   // The browser only allows this from a click or key press, and refuses for a
   // moment after Escape. Being refused is fine: clicking the game tries again.

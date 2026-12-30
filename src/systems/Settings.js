@@ -16,6 +16,8 @@ const RULES = {
   touch: { start: 'auto', ok: oneOf(TOUCH_MODES) },
   sensitivity: { start: 1, ok: between(0.2, 3) },
   invertY: { start: false, ok: (v) => typeof v === 'boolean' },
+  // Moved keys, by action. KeyBindings knows which ones make sense.
+  keys: { start: {}, ok: (v) => !!v && typeof v === 'object' && !Array.isArray(v) },
 };
 
 export class Settings {

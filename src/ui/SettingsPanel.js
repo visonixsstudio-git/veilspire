@@ -1,4 +1,5 @@
 import { GRAPHICS, TOUCH_MODES } from '../systems/Settings.js';
+import { KeysPanel } from './KeysPanel.js';
 
 // Settings, opened over the title screen or the pause menu. Everything takes
 // effect as it is changed except the touch buttons, which are laid out while
@@ -13,7 +14,7 @@ const options = (names) => names
   .map((name) => `<option value="${name}">${LABELS[name]}</option>`).join('');
 
 export class SettingsPanel {
-  constructor(container, settings, { needsReload, onReload }) {
+  constructor(container, settings, { bindings, needsReload, onReload }) {
     this.settings = settings;
     this.needsReload = needsReload;
     this.open = false;
@@ -51,6 +52,7 @@ export class SettingsPanel {
         #settingspanel button { flex: 1; padding: 11px 14px; border-radius: 10px; cursor: pointer;
           border: 1px solid rgba(190,210,235,0.32); background: rgba(90,130,190,0.18);
           color: #e8f0fa; font: 14px Georgia, serif; }
+        #settingspanel .set button { flex: none; padding: 7px 14px; }
         #settingspanel button:hover, #settingspanel button:focus-visible {
           background: rgba(90,130,190,0.42); }
         #settingspanel [hidden] { display: none; }
@@ -69,6 +71,8 @@ export class SettingsPanel {
           <input type="checkbox" data-set="invertY"></label>
         <label class="set"><span>Touch buttons</span>
           <select data-set="touch">${options(TOUCH_MODES)}</select></label>
+        <div class="set"><span>Keys</span>
+          <button type="button" class="keys">Change Keys</button></div>
         <div class="note" hidden>The touch buttons change when the game is loaded again.</div>
         <div class="buttons">
           <button type="button" class="reset">Reset All</button>
@@ -79,6 +83,8 @@ export class SettingsPanel {
     `;
     container.appendChild(el);
     this.el = el;
+    this.keysPanel = new KeysPanel(container, bindings);
+    el.querySelector('.keys').addEventListener('click', () => this.keysPanel.show());
     this.fields = [...el.querySelectorAll('[data-set]')];
     this.noteEl = el.querySelector('.note');
     this.reloadBtn = el.querySelector('.reload');
@@ -128,6 +134,7 @@ export class SettingsPanel {
   }
 
   update(input) {
-    if (input.wasPressed('Escape')) this.hide();
+    if (this.keysPanel.open) this.keysPanel.update(input);
+    else if (input.wasPressed('Escape')) this.hide();
   }
 }
