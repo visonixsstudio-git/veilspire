@@ -11,6 +11,7 @@ import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
+import { Equipment } from './systems/Equipment.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -28,7 +29,7 @@ hud.camera = engine.camera;
 
 player.onRespawn = () => {
   spells.lockTarget = null;
-  hud.banner('RETURNED TO THE GATE', 'Level and talents retained');
+  hud.banner('RETURNED TO THE GATE', 'Level, talents and gear retained');
 };
 const props = new PropManager(engine.scene, world);
 spells.props = props;
@@ -38,6 +39,18 @@ hud.boss = boss;
 const progression = new Progression(player);
 const inventory = new Inventory(player);
 inventory.onMessage = (msg) => hud.toast(msg);
+const equipment = new Equipment(player);
+progression.equipment = equipment;
+progression.apply(); // fold gear into the mods now that it exists
+// Robes restyle the character for real
+equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.trim });
+// Every new piece is a collection milestone worth calling out
+equipment.onFound = (g) => {
+  const c = equipment.collection;
+  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total}`);
+};
+equipment.equip(equipment.equipped.robe); // apply the saved robe on load
+
 hud.progression = progression;
 
 // XP flows from every source of accomplishment
