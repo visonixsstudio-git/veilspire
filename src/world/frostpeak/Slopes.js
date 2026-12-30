@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { terrainHeight } from '../Terrain.js';
 import { makeRng } from '../../util/noise.js';
+import { CAMPS } from '../../combat/camps.js';
 import { CAIRNS } from './Cairns.js';
 import { PEAK, SHELVES, TRAIL, distanceToTrail, frostAt } from './mountain.js';
 
@@ -33,6 +34,7 @@ const steepness = (x, z, h) => (
 function isOpen(x, z) {
   if (distanceToTrail(x, z) < 6) return false;
   if (CAIRNS.some((c) => Math.hypot(x - c.x, z - c.z) < 7)) return false;
+  if (CAMPS.some((c) => Math.hypot(x - c.x, z - c.z) < 13)) return false;
   return Object.values(SHELVES).every((s) => Math.hypot(x - s.x, z - s.z) > s.r + 3);
 }
 

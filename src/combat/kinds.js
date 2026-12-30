@@ -37,6 +37,14 @@ export const KINDS = {
     name: 'Hollow mender', hp: 60, chest: 1.2, girth: 0.7, plate: 2.7, quiet: 360,
     xp: 60, virtue: 3, crowns: 24, herb: 1,
   },
+  hound: {
+    name: 'Frost hound', hp: 62, chest: 0.8, girth: 0.8, plate: 1.9, quiet: 300,
+    xp: 40, virtue: 2, crowns: 14, herb: 0.35,
+  },
+  rimecaller: {
+    name: 'Rimecaller', hp: 85, chest: 1.3, girth: 0.7, plate: 2.9, quiet: 360,
+    xp: 75, virtue: 3, crowns: 32, herb: 1,
+  },
   // Its rewards are paid when the Warden is defeated, see main.js
   boss: { name: 'The Hollow Warden', chest: 1.8, girth: 1.6, plate: 4 },
 };

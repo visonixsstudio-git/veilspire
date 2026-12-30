@@ -14,6 +14,10 @@ export const LEAF = new THREE.MeshStandardMaterial({
 export const PALE = new THREE.MeshStandardMaterial({
   color: 0x9a8a6a, roughness: 0.8, flatShading: true,
 });
+// Ice, on those that live where it never melts
+export const RIME = new THREE.MeshStandardMaterial({
+  color: 0x9cc6de, roughness: 0.2, metalness: 0.1, flatShading: true,
+});
 // Stands in for the light inside them; each copy gets a glow of its own
 export const GLOW = new THREE.MeshStandardMaterial({
   color: 0x20160c, roughness: 0.4, emissive: 0xffffff, emissiveIntensity: 2,
@@ -91,10 +95,12 @@ function template(kind, build) {
 }
 
 export class HollowBody {
-  constructor(kind, glow, build) {
+  constructor(kind, glow, build, coat = BARK.color.getHex()) {
     this.root = template(kind, build).clone();
     this.glowColor = glow;
+    this.coat = coat;
     this.bark = BARK.clone();
+    this.bark.color.setHex(coat);
     this.glow = GLOW.clone();
     this.glow.emissive.setHex(glow);
     this.root.traverse((o) => {
@@ -122,7 +128,7 @@ export class HollowBody {
   }
 
   tint({ flash = false, burning = false, frozen = false }) {
-    this.bark.color.setHex(frozen ? 0x8fb6cc : flash ? 0xc8b090 : BARK.color.getHex());
+    this.bark.color.setHex(frozen ? 0x8fb6cc : flash ? 0xc8b090 : this.coat);
     this.glow.emissive.setHex(frozen ? 0x6ab8e8 : burning ? 0xff8a3c : this.glowColor);
     this.glow.emissiveIntensity = flash ? 5 : 2;
   }

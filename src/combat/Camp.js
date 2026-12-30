@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BARK, GLOW, LEAF, PALE, part } from './hollows/HollowBody.js';
+import { BARK, GLOW, LEAF, PALE, RIME, part } from './hollows/HollowBody.js';
 import { mergeStatics } from '../util/mergeStatics.js';
 
 // One settlement of the Hollow: the people in it, the fire they keep, and what
@@ -38,7 +38,7 @@ export class Camp {
       const a = (i / 18) * Math.PI * 2;
       const x = Math.cos(a) * 11.5, z = Math.sin(a) * 11.5;
       const tall = 1.7 + ((i * 7) % 5) * 0.22;
-      part(root, new THREE.ConeGeometry(0.16, tall, 5), i % 3 ? BARK : PALE,
+      part(root, new THREE.ConeGeometry(0.16, tall, 5), this.rime ? RIME : i % 3 ? BARK : PALE,
         [x, height(x, z) + tall * 0.42, z], [Math.sin(a) * 0.32, a, -Math.cos(a) * 0.32]);
     }
     // The hearth: a bowl of roots with something burning in it that is not wood
@@ -62,15 +62,15 @@ export class Camp {
   }
 
   _buildNest(root, height) {
-    // Trampled ground ringed with brambles
+    // Trampled ground ringed with brambles, or up in the snow with ribs and ice
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2 + (i % 3) * 0.1;
       const r = 5.4 + (i % 4) * 0.5;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      part(root, new THREE.ConeGeometry(0.2, 0.95, 5), i % 2 ? LEAF : BARK,
+      part(root, new THREE.ConeGeometry(0.2, 0.95, 5), i % 2 ? (this.rime ? RIME : LEAF) : (this.rime ? PALE : BARK),
         [x, height(x, z) + 0.32, z], [Math.sin(a) * 0.85, a * 3, -Math.cos(a) * 0.85]);
     }
-    part(root, new THREE.TorusGeometry(1.5, 0.24, 5, 12), BARK, [0, height(0, 0) + 0.1, 0], [Math.PI / 2, 0, 0]);
+    part(root, new THREE.TorusGeometry(1.5, 0.24, 5, 12), this.rime ? RIME : BARK, [0, height(0, 0) + 0.1, 0], [Math.PI / 2, 0, 0]);
     part(root, new THREE.TorusGeometry(1.1, 0.2, 5, 10), PALE, [0, height(0, 0) + 0.2, 0], [Math.PI / 2, 0, 0.4]);
   }
 

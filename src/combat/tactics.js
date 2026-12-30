@@ -68,6 +68,11 @@ export function leadTarget(from, target, velocity, speed, skill = 1) {
   };
 }
 
+// How long a charge lasts: far enough to run past whoever it was aimed at, but
+// not across the whole mountain
+export const chargeSeconds = (distance, speed, past = 6) => (
+  Math.min((distance + past) / speed, 1.4));
+
 // The point on the way from a to b that passes closest to p (x, y and z). A
 // fast arrow can be on one side of someone in one frame and past them the next.
 export function closestOnPath(a, b, p) {

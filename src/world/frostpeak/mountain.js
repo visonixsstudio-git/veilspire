@@ -13,6 +13,7 @@ export const TRAIL = [
 // Level ground
 export const SHELVES = {
   den: { x: -420, z: -296, r: 13, y: 70 },
+  watch: { x: -408, z: -376, r: 12, y: 106 },
   highrest: { x: -338, z: -372, r: 22, y: 70 },
   tarn: { x: -448, z: -450, r: 27, y: 104 },
   summit: { x: -480, z: -338, r: 17, y: 150 },
