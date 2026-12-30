@@ -6,6 +6,7 @@ import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
 import { EnemyManager } from './combat/Enemies.js';
 import { HUD } from './ui/HUD.js';
+import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
 
 const container = document.getElementById('app');
@@ -26,6 +27,8 @@ player.onRespawn = () => {
   spells.lockTarget = null;
   hud.banner('RETURNED TO THE GATE', 'Take a breath and try again');
 };
+const props = new PropManager(engine.scene, world);
+spells.props = props;
 
 const weather = new Weather(engine.scene, engine.camera);
 world.settlements.onSolved = () => {
@@ -80,6 +83,7 @@ engine.addSystem({
     player.update(dt);
     spells.update(dt);
     enemies.update(dt, elapsed); // drives the boss too — it is in the enemy list
+    props.update(dt, (p, n, s, c, l) => spells.spawnBurst(p, n, s, c, l), null, enemies);
     world.sky.setFocus(player.position);
     const elev = world.sky.sunElevation ?? 0.5;
     const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
