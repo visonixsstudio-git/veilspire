@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { FLOOR, STAIR, isUnderground } from './plan.js';
 import { Halls } from './Halls.js';
 import { Furnishings } from './Furnishings.js';
+import { Carvings } from './Carvings.js';
+import { Mason } from './Mason.js';
 
 // Everything under the graveyard, as one piece of the world. Nothing of it is
 // drawn, or moves, until somebody goes down the stair.
@@ -14,6 +16,7 @@ export class Catacombs {
     this.group.visible = false;
     this.halls = new Halls(this.group);
     this.furnishings = new Furnishings(this.group);
+    this.carvings = new Carvings(new Mason(this.group));
     this.colliders = [...this.halls.colliders, ...this.furnishings.colliders];
     scene.add(this.group);
   }
@@ -27,10 +30,22 @@ export class Catacombs {
     return near(STAIR.down) && pos.y < FLOOR ? STAIR.down : null;
   }
 
+  // Whatever is close enough to use, and what the prompt should call it
+  reach(pos) {
+    const stair = this.stairNear(pos);
+    if (stair) {
+      return { stair, offer: this.isInside(pos) ? 'climb back up' : 'go down into the catacombs' };
+    }
+    if (!this.isInside(pos)) return null;
+    const carving = this.carvings.nearest(pos);
+    return carving && { carving, offer: 'read the carving' };
+  }
+
   update(dt, elapsed, playerPos) {
     this.group.visible = !!playerPos && this.isInside(playerPos);
     if (!this.group.visible) return;
     this.halls.update(elapsed);
     this.furnishings.update(elapsed, playerPos);
+    this.carvings.update(elapsed);
   }
 }

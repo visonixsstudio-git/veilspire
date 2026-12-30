@@ -216,6 +216,11 @@ function takeStair({ to }) {
   }, () => { if (down) hud.banner('THE CATACOMBS', 'Mind the ones who are not resting'); });
 }
 
+catacombs.carvings.onRead = () => {
+  progression.addXp(20, 'carving');
+  autosave.mark();
+};
+
 // A bed for the night. Whoever is still being chased is not going to sleep.
 const MORNING = 7;
 function sleepUntilMorning() {
@@ -619,8 +624,8 @@ engine.addSystem({
       ? null : npcs.nearestSpeaker(player.position);
     const bed = (nearChest || body || cache || plant || professor || merchant || villager || speaker)
       ? null : world.frostpeak.highrest.nearestBed(player.position);
-    const stair = (nearChest || body || cache || plant || professor || merchant || villager || speaker || bed)
-      ? null : catacombs.stairNear(player.position);
+    const below = (nearChest || body || cache || plant || professor || merchant || villager || speaker || bed)
+      ? null : catacombs.reach(player.position);
     const offer = shop.open ? null
       : nearChest ? 'open the warded chest'
       : body ? 'search the body'
@@ -631,7 +636,7 @@ engine.addSystem({
       : villager ? `speak with ${villager.fullName}`
       : speaker ? 'speak'
       : bed ? 'sleep until morning'
-      : stair ? (catacombs.isInside(player.position) ? 'climb back up' : 'go down into the catacombs')
+      : below ? below.offer
       : null;
     const cold = offer || shop.open ? null : cairns.nearestCold(player.position);
     hud.setPrompt(offer ? `${bindings.name('KeyF')} — ${offer}`
@@ -659,8 +664,9 @@ engine.addSystem({
       npcs.converse(speaker);
     } else if (bed && engine.input.wasPressed('KeyF')) {
       sleepUntilMorning();
-    } else if (stair && engine.input.wasPressed('KeyF')) {
-      takeStair(stair);
+    } else if (below && engine.input.wasPressed('KeyF')) {
+      if (below.stair) takeStair(below.stair);
+      else dialogue.start(catacombs.carvings.read(below.carving));
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       worldState.set('chestLooted');
