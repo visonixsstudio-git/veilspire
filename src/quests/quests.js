@@ -2,6 +2,7 @@ import { RUINS } from '../world/Settlements.js';
 import { BOSS_ARENA } from '../combat/Boss.js';
 import { MIREFALL_QUESTS } from './mirefallQuests.js';
 import { ACADEMY_QUESTS } from './academyQuests.js';
+import { FROSTPEAK_QUESTS } from './frostpeakQuests.js';
 
 // Every quest in the valley, as plain data. QuestLog keeps score, and whoever
 // `giver` names hands the quest out and takes the report at the end.
@@ -9,12 +10,13 @@ import { ACADEMY_QUESTS } from './academyQuests.js';
 // Goals, all of which must be met:
 //   kill   what: any kind listed in combat/kinds.js, count, night: only counts after dark
 //   clear  what: camp, count — camps of the Hollow with nobody left in them
-//   find   what: shard | cache, count — anything found before counts as well
+//   find   what: shard | cache | cairn, count — anything found before counts as well
 //   bring  item, count — handed over when the quest is finished
 //   visit  place: { name, x, z, r }, air: must be on the broom
 //   flag   flag — something WorldState remembers, with a place to point at
 //
 // `after` lists quests that must be finished before this one is offered.
+// Rewards are crowns, xp, virtue, mana, items and one piece of gear.
 
 export const QUESTS = [
   {
@@ -63,4 +65,5 @@ export const QUESTS = [
   },
   ...MIREFALL_QUESTS,
   ...ACADEMY_QUESTS,
+  ...FROSTPEAK_QUESTS,
 ];

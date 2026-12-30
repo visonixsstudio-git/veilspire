@@ -1,33 +1,9 @@
 import { KINDS } from '../combat/kinds.js';
-import { CASTLE_PLATEAU, LAKE } from '../world/Terrain.js';
-import { RUINS, VILLAGE } from '../world/Settlements.js';
-import { CAVERN } from '../world/Cavern.js';
-import { BOSS_ARENA } from '../combat/Boss.js';
 import { whereNext } from '../quests/whereNext.js';
+import { make } from './dom.js';
+import { LANDMARKS, SHEETS, placeOn, sheetFor } from './mapSheets.js';
 
-// North-up overview of the part of the valley used by the main story.
-// The terrain continues beyond these bounds, so positions outside the story
-// area are clamped to the rim instead of disappearing from the map.
-const MAP_MIN = -330;
-const MAP_MAX = 330;
-const MAP_RANGE = MAP_MAX - MAP_MIN;
-
-export const LANDMARKS = [
-  { name: 'Veilspire Academy', label: 'ACADEMY', short: 'A', x: CASTLE_PLATEAU.x, z: CASTLE_PLATEAU.z },
-  { name: 'Mirefall', label: 'MIREFALL', short: 'M', x: VILLAGE.x, z: VILLAGE.z },
-  { name: 'The Sunken Ring', label: 'SUNKEN RING', short: 'R', x: RUINS.x, z: RUINS.z },
-  { name: 'Crystal Cavern', label: 'CRYSTAL CAVERN', short: 'C', x: CAVERN.x, z: CAVERN.z },
-  { name: 'The Warden’s Wood', label: 'WARDEN', short: 'W', x: BOSS_ARENA.x, z: BOSS_ARENA.z },
-];
-
-function mapPercent(value) {
-  return Math.max(2.5, Math.min(97.5, ((value - MAP_MIN) / MAP_RANGE) * 100));
-}
-
-function setMapPosition(el, x, z) {
-  el.style.left = `${mapPercent(x)}%`;
-  el.style.top = `${mapPercent(z)}%`;
-}
+// North-up overview of wherever the player is, with everything worth walking to.
 
 export function playerMarkerRotation(facing) {
   // CSS rotation is clockwise, while the player's yaw increases from south
@@ -38,7 +14,7 @@ export function playerMarkerRotation(facing) {
 
 export class Minimap {
   constructor(container, {
-    player, quests, npcs, enemies, caches, collectibles, plants, cavern,
+    player, quests, npcs, enemies, caches, collectibles, plants, cavern, cairns,
   }) {
     this.player = player;
     this.quests = quests;
@@ -48,6 +24,7 @@ export class Minimap {
     this.collectibles = collectibles;
     this.plants = plants;
     this.cavern = cavern;
+    this.cairns = cairns;
     this._objectiveTimer = 0;
     this._worldMarkerTimer = 0;
     this._worldMarkers = new Map();
@@ -206,6 +183,18 @@ export class Minimap {
           background: #b92f25;
           box-shadow: 0 0 11px rgba(239, 82, 64, 0.98);
         }
+        #minimap .cairn-marker {
+          width: 9px;
+          height: 9px;
+          border: 1.5px solid rgba(214, 226, 240, 0.8);
+          border-radius: 50%;
+          background: rgba(20, 28, 40, 0.8);
+        }
+        #minimap .cairn-marker.lit {
+          border-color: #ffe2a8;
+          background: #ff9a3c;
+          box-shadow: 0 0 9px rgba(255, 154, 60, 0.95);
+        }
         #minimap .objective-marker::after {
           content: '';
           position: absolute;
@@ -254,6 +243,11 @@ export class Minimap {
         }
         #minimap.complete .objective-kicker { color: #8ae4c0; }
         #minimap.complete .objective-distance { display: none; }
+        #minimap .legend-item.cairn { display: none; }
+        #minimap.on-the-peak .legend-item.cairn { display: inline-flex; }
+        #minimap.on-the-peak .map-surface {
+          background: linear-gradient(145deg, rgba(74, 94, 122, 0.94), rgba(24, 34, 54, 0.95));
+        }
         #minimap .map-legend {
           display: grid;
           grid-template-columns: repeat(3, max-content);
@@ -289,20 +283,9 @@ export class Minimap {
           #minimap .landmark { transform: translate(-50%, -50%) scale(0.86); }
         }
       </style>
-      <div class="map-head"><span>VALLEY MAP</span><span class="north">N ↑</span></div>
+      <div class="map-head"><span class="map-title"></span><span class="north">N ↑</span></div>
       <div class="map-surface">
-        <svg class="map-art" viewBox="0 0 200 200" aria-hidden="true">
-          <path d="M111 199 C126 170 130 147 143 128 C154 112 175 103 199 101 L199 199 Z"
-            fill="rgba(35, 93, 116, 0.42)" stroke="rgba(115, 183, 205, 0.34)" stroke-width="1.2"/>
-          <ellipse cx="164" cy="146" rx="31" ry="35"
-            fill="rgba(35, 93, 116, 0.32)" stroke="rgba(115, 183, 205, 0.22)" stroke-width="1"/>
-          <path d="M108 121 C104 106 101 92 102 78 C103 65 99 54 99 42"
-            fill="none" stroke="rgba(191, 165, 112, 0.36)" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M95 40 L102 31 L109 40 M92 43 L102 35 L112 43"
-            fill="none" stroke="rgba(210, 220, 230, 0.26)" stroke-width="1.2"/>
-          <path d="M20 36 Q49 15 77 26 M122 26 Q159 12 187 44 M12 88 Q28 61 51 63"
-            fill="none" stroke="rgba(157, 181, 162, 0.18)" stroke-width="8" stroke-linecap="round"/>
-        </svg>
+        <svg class="map-art" viewBox="0 0 200 200" aria-hidden="true"></svg>
         <div class="map-grid"></div>
         <div class="landmarks"></div>
         <div class="world-markers"></div>
@@ -320,6 +303,7 @@ export class Minimap {
         <span class="legend-item side" data-short="S"><i class="legend-swatch" style="--swatch:#bca4ff"></i>SIDE</span>
         <span class="legend-item treasure" data-short="T"><i class="legend-swatch" style="--swatch:#63d8e8"></i>TREASURE</span>
         <span class="legend-item" data-short="E"><i class="legend-swatch" style="--swatch:#ef6b58"></i>ENEMY</span>
+        <span class="legend-item cairn" data-short="C"><i class="legend-swatch" style="--swatch:#ff9a3c"></i>CAIRN</span>
       </div>
     `;
     container.appendChild(el);
@@ -330,24 +314,47 @@ export class Minimap {
     this.objectiveKicker = el.querySelector('.objective-kicker');
     this.objectiveName = el.querySelector('.objective-name');
     this.objectiveDistance = el.querySelector('.objective-distance');
+    this.title = el.querySelector('.map-title');
+    this.art = el.querySelector('.map-art');
+    this.landmarksEl = el.querySelector('.landmarks');
     this.worldMarkersEl = el.querySelector('.world-markers');
 
-    const landmarksEl = el.querySelector('.landmarks');
-    for (const landmark of LANDMARKS) {
-      const marker = document.createElement('div');
-      marker.className = 'landmark';
-      marker.textContent = landmark.short;
-      marker.title = landmark.label;
-      marker.setAttribute('aria-label', landmark.label);
-      setMapPosition(marker, landmark.x, landmark.z);
-      landmarksEl.appendChild(marker);
-    }
+    this._turnTo(sheetFor(this.player.position.x, this.player.position.z));
+    this._syncWorldMarkers();
+  }
+
+  _put(el, x, z) {
+    const { left, top, inside } = placeOn(this.sheet, x, z);
+    el.style.left = `${left}%`;
+    el.style.top = `${top}%`;
+    return inside;
+  }
+
+  _turnTo(sheet) {
+    this.sheet = sheet;
+    this.el.classList.toggle('on-the-peak', sheet === SHEETS.peak);
+    this.title.textContent = sheet.title;
+    this.art.innerHTML = sheet.art;
+    this.landmarksEl.replaceChildren(...LANDMARKS
+      .filter(({ x, z }) => placeOn(sheet, x, z).inside)
+      .map((landmark) => {
+        const marker = make('div', 'landmark', landmark.short);
+        marker.title = landmark.label;
+        marker.setAttribute('aria-label', landmark.label);
+        this._put(marker, landmark.x, landmark.z);
+        return marker;
+      }));
     this._syncWorldMarkers();
   }
 
   update(dt = 1 / 60) {
     const { x, z } = this.player.position;
-    setMapPosition(this.playerMarker, x, z);
+    const sheet = sheetFor(x, z, this.sheet);
+    if (sheet !== this.sheet) {
+      this._turnTo(sheet);
+      this._objectiveTimer = 0;
+    }
+    this._put(this.playerMarker, x, z);
     const rotation = playerMarkerRotation(this.player.facing);
     this.playerMarker.style.setProperty('--player-rotation', `${rotation.toFixed(1)}deg`);
 
@@ -380,7 +387,7 @@ export class Minimap {
     this.objectiveMarker.style.display = at ? 'block' : 'none';
     this.objectiveDistance.textContent = at
       ? `${Math.round(Math.hypot(at.x - x, at.z - z))} m` : '';
-    if (at) setMapPosition(this.objectiveMarker, at.x, at.z);
+    if (at) this._put(this.objectiveMarker, at.x, at.z);
     this.objectiveMarker.title = label;
   }
 
@@ -451,8 +458,20 @@ export class Minimap {
       });
     }
 
+    for (const cairn of this.cairns?.all ?? []) {
+      markers.push({
+        key: `cairn-${cairn.id}`,
+        kind: 'cairn',
+        lit: cairn.lit,
+        label: `${cairn.name} · ${cairn.lit ? 'burning' : 'cold'}`,
+        x: cairn.position.x,
+        z: cairn.position.z,
+      });
+    }
+
     const visible = new Set();
     for (const item of markers) {
+      if (!placeOn(this.sheet, item.x, item.z).inside) continue;
       visible.add(item.key);
       let marker = this._worldMarkers.get(item.key);
       if (!marker) {
@@ -460,10 +479,10 @@ export class Minimap {
         this.worldMarkersEl.appendChild(marker);
         this._worldMarkers.set(item.key, marker);
       }
-      marker.className = `world-marker ${item.kind}-marker${item.boss ? ' boss' : ''}`;
+      marker.className = `world-marker ${item.kind}-marker${item.boss ? ' boss' : ''}${item.lit ? ' lit' : ''}`;
       marker.title = item.label;
       marker.setAttribute('aria-label', item.label);
-      setMapPosition(marker, item.x, item.z);
+      this._put(marker, item.x, item.z);
     }
     for (const [key, marker] of this._worldMarkers) {
       if (visible.has(key)) continue;

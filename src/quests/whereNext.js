@@ -16,7 +16,7 @@ function nearest(points, from) {
   return best;
 }
 
-function candidates(goal, { enemies, caches, collectibles, plants }) {
+function candidates(goal, { enemies, caches, collectibles, plants, cairns }) {
   if (goal.place) return [goal.place];
   if (goal.type === 'kill') {
     return enemies.enemies
@@ -28,6 +28,7 @@ function candidates(goal, { enemies, caches, collectibles, plants }) {
   }
   if (goal.what === 'cache') return caches.caches.map((c) => c.pos);
   if (goal.what === 'shard') return collectibles.shards.map((s) => s.position);
+  if (goal.what === 'cairn') return cairns.all.filter((c) => !c.lit).map((c) => c.position);
   if (goal.type === 'bring') {
     return plants.nodes.filter((n) => n.itemId === goal.item).map((n) => n.pos);
   }

@@ -461,8 +461,11 @@ export class SpellSystem {
 
     const origin = this.player.position.clone();
     origin.y += 0.4;
-    // Fire magic lights the ruin braziers and scorches practice dummies
+    // Fire magic lights braziers and cairns, scorches practice dummies, and is
+    // a comfort in the cold
     this.world.settlements?.igniteAt(origin, 6.5);
+    this.world.frostpeak?.cairns.igniteAt(origin, 6.5);
+    this.player.warmth?.add(14);
     this.world.classroom?.hitDummies(origin, 8 * (this.player.mods?.emberRadius ?? 1), true);
     // Fire ring: heavy particle burst + scorch + burn DoT
     this.spawnBurst(origin, 70, 9, 0xff8a3c, 0.9);

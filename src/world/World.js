@@ -7,6 +7,7 @@ import { Water } from './Water.js';
 import { Settlements } from './Settlements.js';
 import { Cavern, CAVERN } from './Cavern.js';
 import { Classroom, MovingStair } from './Classroom.js';
+import { Frostpeak } from './frostpeak/Frostpeak.js';
 import { resolveCapsuleColliders, ledgeHeight } from '../util/collisionMath.js';
 
 // Aggregates all world content and provides collision queries for gameplay.
@@ -33,11 +34,12 @@ export class World {
       ],
       [...this.settlements.clearings, { x: CAVERN.x, z: CAVERN.z, r: CAVERN.r + 14 }]);
     this.water = new Water(scene);
+    this.frostpeak = new Frostpeak(scene);
 
     this.colliders = [
       ...this.castle.colliders, ...this.settlements.colliders,
       ...this.cavern.colliders, ...this.classroom.colliders,
-      ...this.vegetation.colliders,
+      ...this.vegetation.colliders, ...this.frostpeak.colliders,
     ];
     // Spatial hash for colliders so per-frame queries stay cheap.
     this.cellSize = 24;
@@ -83,6 +85,14 @@ export class World {
       if (s !== null && s > base) return s;
     }
     return base;
+  }
+
+  // What is underfoot, for boots and for keeping your balance
+  surfaceAt(pos) {
+    const surface = this.frostpeak.surfaceAt(pos);
+    if (surface) return surface;
+    return this.snowLying && !this._interior && pos.y - terrainHeight(pos.x, pos.z) < 0.3
+      ? 'snow' : 'ground';
   }
 
   get waterLevel() { return WATER_LEVEL; }
@@ -144,7 +154,7 @@ export class World {
     // Indoor factor eases fog/sun down inside the great hall
     if (playerPos) {
       const inside = (this.castle.isInsideHall(playerPos) || this.cavern.isInside(playerPos)
-        || this.classroom.isInside(playerPos)) ? 1 : 0;
+        || this.classroom.isInside(playerPos) || this.frostpeak.isInside(playerPos)) ? 1 : 0;
       this._interior = THREE.MathUtils.lerp(this._interior ?? 0, inside, 1 - Math.exp(-3 * dt));
       this.sky.interiorFactor = this._interior;
     }
@@ -156,8 +166,10 @@ export class World {
     this.cavern.update(dt, elapsed, playerPos);
     this.classroom.update(dt, elapsed, playerPos);
     this.stair.update(dt, elapsed);
+    this.frostpeak.update(dt, elapsed, playerPos, weather);
     if (weather) {
       this.terrain.setWetness(weather.wetness);
+      this.snowLying = weather.snowCover > 0.6;
       this.terrain.setSnow(weather.snowCover);
       this.vegetation.setSnow(weather.snowCover);
     }

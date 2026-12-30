@@ -62,10 +62,15 @@ export function villagerTree(villager, { worldState, quests, onTrade = null }) {
 
   if (onTrade) choices.push({ label: 'Show me your wares.', next: null, effect: onTrade });
   villager.topics.forEach((topic, i) => {
-    if (topic.when && !topic.when(worldState)) return;
+    if (topic.when && !topic.when(worldState, quests)) return;
     const id = `topic${i}`;
     choices.push({ label: topic.ask, next: id });
-    tree[id] = { speaker, text: topic.answer, choices: [{ label: 'I see.', next: 'more' }] };
+    tree[id] = {
+      speaker,
+      text: topic.answer,
+      onEnter: (c) => { if (topic.sets) c.worldState.set(topic.sets); },
+      choices: [{ label: 'I see.', next: 'more' }],
+    };
   });
   choices.push({ label: 'Goodbye.', next: null });
 

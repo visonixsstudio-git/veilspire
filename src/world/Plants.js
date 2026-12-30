@@ -12,6 +12,10 @@ const NODES = [
   ['forest-frost', 96, -20, 'frostLeaf', 1],
   ['gate-ember', 28, 10, 'emberCap', 1],
   ['north-frost', -80, 160, 'frostLeaf', 2],
+  ['peak-frost-a', -334, -238, 'frostLeaf', 2],
+  ['peak-frost-b', -376, -330, 'frostLeaf', 2],
+  ['peak-frost-c', -402, -414, 'frostLeaf', 3],
+  ['peak-frost-d', -470, -428, 'frostLeaf', 3],
 ];
 
 

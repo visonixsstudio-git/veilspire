@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onTheMountain, squallAt } from './frostpeak/climate.js';
 
 // Weather state machine: clear -> overcast -> rain -> storm. Blended params
 // drive rain particles, sun dimming, fog, cloud layer, lightning, wind audio.
@@ -21,7 +22,12 @@ export class Weather {
     this.next = 'clear';
     this.blend = 1; // 1 = fully in `state`
     this.holdTimer = 30; // seconds until considering a change
-    this.cur = { ...STATES.clear };
+    this.valley = { ...STATES.clear }; // the weather down below
+    this.cur = { ...STATES.clear };    // the weather where the player is
+    this.frost = 0;  // how deep into Frostpeak that is, set from outside
+    this.squall = 0; // how hard the wind blows there
+    this.mountainTime = 0;
+    this.onSquall = null; // called as one begins to rise
     this.lightningTimer = 0;
     this.flash = 0;
 
@@ -124,10 +130,10 @@ export class Weather {
   }
 
   // wetness for ground darkening, 0..1
-  get wetness() { return Math.min(1, this.cur.rain); }
+  get wetness() { return Math.min(1, this.valley.rain); }
 
   // snow coverage for ground whitening, 0..1
-  get snowCover() { return Math.min(1, this.cur.snow ?? 0); }
+  get snowCover() { return Math.min(1, this.valley.snow); }
 
   requestState(s) {
     if (STATES[s] && s !== this.state) {
@@ -160,9 +166,10 @@ export class Weather {
       if (this.blend >= 1) this.state = this.next;
     }
     const from = STATES[this.state], to = STATES[this.next];
-    for (const k of Object.keys(this.cur)) {
-      this.cur[k] = THREE.MathUtils.lerp(from[k], to[k], this.blend);
+    for (const k of Object.keys(this.valley)) {
+      this.valley[k] = THREE.MathUtils.lerp(from[k], to[k], this.blend);
     }
+    this._blowOnMountain(dt);
 
     // Rain particles — suppressed indoors (there is a roof overhead)
     const raining = this.cur.rain > 0.03 && !this.indoors;
@@ -188,12 +195,18 @@ export class Weather {
       this.snow.material.opacity = Math.min(0.85, this.cur.snow * 0.8);
       const c = this.camera.position;
       this.snow.position.set(c.x, c.y, c.z);
+      this.snow.material.size = 0.075 + this.frost * 0.045;
+      const wind = this.squall * this.frost;
+      const fall = (2.6 + wind * 3.4) * dt;
       for (let i = 0; i < this.SNOW_COUNT; i++) {
-        let y = this.snowPos[i * 3 + 1] - 2.6 * dt;
+        let y = this.snowPos[i * 3 + 1] - fall;
         if (y < -8) y = 22 + Math.random() * 8;
         this.snowPos[i * 3 + 1] = y;
         // Gentle lateral drift so flakes swirl rather than fall straight
-        this.snowPos[i * 3] += Math.sin(elapsed * 0.7 + this.snowPhase[i]) * 0.9 * dt;
+        let x = this.snowPos[i * 3]
+          + (Math.sin(elapsed * 0.7 + this.snowPhase[i]) * 0.9 + wind * 15) * dt;
+        if (x > 23) x -= 46; // blown out of one side of the box, into the other
+        this.snowPos[i * 3] = x;
         this.snowPos[i * 3 + 2] += Math.cos(elapsed * 0.5 + this.snowPhase[i]) * 0.9 * dt;
       }
       this.snow.geometry.attributes.position.needsUpdate = true;
@@ -225,7 +238,18 @@ export class Weather {
 
     // Wind audio follows weather
     if (this.audio) {
-      this.audio.windGain.gain.value = 0.05 + this.cur.rain * 0.06 + this.cur.cloud * 0.03;
+      this.audio.windGain.gain.value = 0.05 + this.cur.rain * 0.06 + this.cur.cloud * 0.03
+        + this.frost * (0.04 + this.squall * 0.2);
     }
+  }
+
+  // Squalls keep to their own clock, so they come whether or not anyone is
+  // there, but only somebody standing on the mountain hears one start
+  _blowOnMountain(dt) {
+    this.mountainTime += dt;
+    const before = this.squall;
+    this.squall = squallAt(this.mountainTime);
+    if (before === 0 && this.squall > 0 && this.frost > 0.4) this.onSquall?.();
+    onTheMountain(this.valley, this.frost, this.squall, this.cur);
   }
 }

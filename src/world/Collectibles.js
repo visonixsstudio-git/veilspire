@@ -5,7 +5,7 @@ import { readSection, writeSection } from '../systems/SaveStore.js';
 // Aether shards: glowing crystals hidden across the valley. Approaching one
 // collects it (burst + light flash + mana), driving exploration.
 
-const SHARD_SPOTS = [
+export const SHARD_SPOTS = [
   // [x, z, heightAboveGround] — ledges, lakeshore, forest clearings, rooftops
   [86, 96, 0.9], [-96, 44, 0.9], [150, -40, 0.9], [-40, 150, 0.9],
   [210, 30, 0.9], [-170, -30, 0.9], [60, -190, 0.9], [-120, -150, 0.9],
@@ -13,6 +13,8 @@ const SHARD_SPOTS = [
   [30, -250, 0.9], [190, -160, 0.9], [-250, -80, 0.9],
   // Two rewarding flight: high on the mountain ring
   [330, 120, 1.4], [-320, -140, 1.4],
+  // Frostpeak: under the lodge, past the ice, and on the horn over the summit
+  [-309, -391, 0.9], [-419, -496, 0.9], [-516, -350, 1.4],
 ];
 
 export class Collectibles {

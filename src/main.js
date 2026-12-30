@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
-import { CASTLE_PLATEAU } from './world/Terrain.js';
+import { CASTLE_PLATEAU, drawnHeight } from './world/Terrain.js';
 import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
@@ -13,6 +13,11 @@ import { NPCManager } from './world/NPCs.js';
 import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
+import { frostAt } from './world/frostpeak/mountain.js';
+import { Warmth } from './systems/Warmth.js';
+import { ColdGauge } from './ui/ColdGauge.js';
+import { Slumber } from './ui/Slumber.js';
+import { Footprints } from './world/Footprints.js';
 import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
@@ -43,7 +48,8 @@ import { Bestiary } from './systems/Bestiary.js';
 import { LightPool, LIT } from './core/LightPool.js';
 import { labelKeys } from './ui/KeysPanel.js';
 import { prefersTouchLayout } from './util/deviceProfile.js';
-import { Minimap, LANDMARKS } from './ui/Minimap.js';
+import { Minimap } from './ui/Minimap.js';
+import { LANDMARKS } from './ui/mapSheets.js';
 import { Plants } from './world/Plants.js';
 
 // Recording a trailer scene must neither load a save nor write one
@@ -115,6 +121,7 @@ karma.onTierChange = (tier, prev) => {
   else if (tier.name === 'clear' && prev !== 'clear') hud.toast('Your name is clean again');
 };
 player.onRespawn = () => {
+  warmth.reset();
   karma.resetInfamy();
   spells.lockTarget = null;
   engine.input.releaseVirtualKeys();
@@ -148,10 +155,11 @@ progression.apply(); // fold gear into the mods now that it exists
 const shop = new ShopPanel(container, inventory, equipment, player);
 // Robes restyle the character for real
 equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.trim });
+equipment.onEquip = () => progression.apply(); // and what it does counts from now on
 // Every new piece is a collection milestone worth calling out
 equipment.onFound = (g) => {
   const c = equipment.collection;
-  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press ${bindings.name('KeyI')} to equip`);
+  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press ${bindings.name('KeyI')} to wear it`);
 };
 equipment.onRobeChange(GEAR[equipment.equipped.robe]); // wear the saved robe
 
@@ -175,10 +183,54 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
+const warmth = new Warmth(player);
+player.warmth = warmth;
+const coldGauge = new ColdGauge(document.getElementById('hud'), warmth);
+const { cairns } = world.frostpeak;
+weather.onSquall = () => hud.toast('The wind is getting up — find a fire');
+warmth.onStage = (stage, colder) => {
+  if (!colder) return;
+  if (stage === 'cold') hud.toast('The cold is getting through your robes');
+  if (stage === 'freezing') hud.toast('You cannot feel your hands');
+  if (stage === 'frozen') hud.banner('FREEZING', 'Light a fire, or get down off the mountain');
+};
+const slumber = new Slumber(container);
+const footprints = new Footprints(engine.scene, drawnHeight);
+player.onStep = (surface) => {
+  if (surface === 'snow') footprints.add(player.position, player.facing);
+};
+
+// A bed for the night. Whoever is still being chased is not going to sleep.
+const MORNING = 7;
+function sleepUntilMorning() {
+  const hunted = enemies.enemies.some((e) => !e.dead
+    && ['fight', 'aggro'].includes(e.state) && e.position.distanceTo(player.position) < 45);
+  if (hunted) {
+    hud.toast('Not with that outside');
+    return;
+  }
+  slumber.sleep('You sleep like a stone', () => {
+    world.sky.timeOfDay = MORNING;
+    world.sky.refreshEnvironment(engine.renderer);
+    player.health = player.maxHealth;
+    player.mana = player.maxMana;
+    warmth.reset();
+    autosave.mark();
+  }, () => hud.toast('Morning, and nothing hurts'));
+}
+cairns.onLit = (cairn) => {
+  autosave.mark();
+  hud.banner(cairn.name.toUpperCase(), cairn.great
+    ? 'They can see it from Mirefall'
+    : `Lit — ${cairns.lit} of ${cairns.all.length} fires on the mountain`);
+  audio.castWhoosh(0.6, cairn.position);
+  if (cairn.great) worldState.set('summitLit');
+  progression.addXp(cairn.great ? 150 : 40, 'cairn');
+};
 const quests = new QuestLog(QUESTS, {
   worldState,
   inventory,
-  found: { shard: () => collectibles.collected, cache: () => caches.found },
+  found: { shard: () => collectibles.collected, cache: () => caches.found, cairn: () => cairns.lit },
 });
 player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
@@ -191,7 +243,7 @@ bestiary.onLearned = (kind) => hud.toast(`You know more about the ${KINDS[kind].
 const journal = new JournalPanel(container, quests, npcs, engine.input, bestiary);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
-  caches, collectibles, plants, cavern: world.cavern,
+  caches, collectibles, plants, cavern: world.cavern, cairns,
 });
 // Every system has read its part of the save by now, so the player can be put
 // back with the health and mana those parts add up to
@@ -224,6 +276,7 @@ quests.onFinished = (quest) => {
   }
   if (reward.crowns) inventory.addCrowns(reward.crowns);
   for (const [id, n] of Object.entries(reward.items ?? {})) inventory.add(id, n);
+  if (reward.gear) equipment.grant(reward.gear);
   if (reward.virtue) karma.praise(reward.virtue, 'quest');
   if (reward.xp) progression.addXp(reward.xp, 'quest');
   autosave.mark();
@@ -344,7 +397,7 @@ const pause = new PauseMenu(container, {
   },
 });
 
-const panelOpen = () => dialogue.active || shop.open || charPanel.open || journal.open;
+const panelOpen = () => slumber.asleep || dialogue.active || shop.open || charPanel.open || journal.open;
 
 function pauseGame() {
   if (title.open || pause.open || capturing) return;
@@ -492,8 +545,19 @@ engine.addSystem({
       dt = rawDt * 0.35; // the parry beat
     }
     autosave.update(rawDt);
-    weather.indoors = world.castle.isInsideHall(player.position);
+    weather.indoors = world.castle.isInsideHall(player.position)
+      || world.frostpeak.isInside(player.position);
+    const { x, y, z } = player.position;
+    weather.frost = frostAt(x, z, y);
     weather.update(dt, elapsed);
+    warmth.update(dt, {
+      frost: weather.frost,
+      squall: weather.squall,
+      fire: cairns.warmthAt(player.position),
+      sheltered: weather.indoors,
+    });
+    coldGauge.update();
+    footprints.update(dt, weather.squall * weather.frost);
     karma.update(dt);
     world.update(dt, elapsed, weather, player.position);
     npcs.weatherState = weather.state;
@@ -535,6 +599,8 @@ engine.addSystem({
     // Talking to a student takes priority only when nothing else is in reach
     const speaker = (nearChest || body || cache || plant || merchant || villager)
       ? null : npcs.nearestSpeaker(player.position);
+    const bed = (nearChest || body || cache || plant || professor || merchant || villager || speaker)
+      ? null : world.frostpeak.highrest.nearestBed(player.position);
     const offer = shop.open ? null
       : nearChest ? 'open the warded chest'
       : body ? 'search the body'
@@ -543,8 +609,11 @@ engine.addSystem({
       : professor ? 'speak with Professor Maelis'
       : merchant ? 'trade with Bramwell'
       : villager ? `speak with ${villager.fullName}`
-      : speaker ? 'speak' : null;
-    hud.setPrompt(offer && `${bindings.name('KeyF')} — ${offer}`);
+      : speaker ? 'speak'
+      : bed ? 'sleep until morning' : null;
+    const cold = offer || shop.open ? null : cairns.nearestCold(player.position);
+    hud.setPrompt(offer ? `${bindings.name('KeyF')} — ${offer}`
+      : cold ? `${bindings.name('KeyR')} — light the cairn` : null);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
     } else if (body && engine.input.wasPressed('KeyF')) {
@@ -566,6 +635,8 @@ engine.addSystem({
       dialogue.start(villagerTree(villager.villager, { worldState, quests }));
     } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
+    } else if (bed && engine.input.wasPressed('KeyF')) {
+      sleepUntilMorning();
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       worldState.set('chestLooted');
@@ -618,7 +689,7 @@ engine.addSystem({
     audio.setListener(engine.camera, engine.camera.getWorldDirection(listenerDir));
     // Cinematic grade follows the hour and the sky
     const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
-    engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
+    engine.grading.applyMood(dayness, duskness, weather.cur.dim, Math.min(1, weather.cur.snow));
   },
   lateUpdate(dt, elapsed) {
     if (title.open) {
@@ -695,7 +766,7 @@ if (import.meta.env.DEV) {
   window.__game = {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, bestiary, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
-    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
+    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile, warmth, cairns,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);

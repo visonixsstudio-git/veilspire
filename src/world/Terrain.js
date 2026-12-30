@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm2D, ridgedFbm2D } from '../util/noise.js';
+import { TRAIL, distanceToTrail, frostAt, reachesInto, shapeMountain } from './frostpeak/mountain.js';
 
 // Heightfield terrain around the academy. Height sampling is a pure function
 // so gameplay code (player collision, prop scattering) can query it anywhere.
@@ -9,7 +10,41 @@ const SEGMENTS = 256;
 const CASTLE_PLATEAU = { x: 0, z: -120, radius: 95, height: 26 };
 const LAKE = { x: 210, z: 150, radius: 130, depth: 10 };
 
+// Frostpeak is steep enough for the difference between the hills and the flat
+// triangles they are drawn with to swallow a boot, so there the triangles count.
 export function terrainHeight(x, z) {
+  return reachesInto(x, z) ? drawnHeight(x, z) : valleyHeight(x, z);
+}
+
+// Heights at the corners of those triangles, worked out as they are needed
+const corners = new Float32Array((SEGMENTS + 1) ** 2).fill(NaN);
+
+function cornerHeight(ix, iz) {
+  const i = iz * (SEGMENTS + 1) + ix;
+  if (Number.isNaN(corners[i])) {
+    const x = (ix / SEGMENTS - 0.5) * SIZE, z = (iz / SEGMENTS - 0.5) * SIZE;
+    corners[i] = shapeMountain(x, z, valleyHeight(x, z));
+  }
+  return corners[i];
+}
+
+// The ground exactly as it is drawn
+export function drawnHeight(x, z) {
+  const grid = (v) => Math.max(0, Math.min(SEGMENTS - 0.001, (v / SIZE + 0.5) * SEGMENTS));
+  const gx = grid(x), gz = grid(z);
+  const ix = Math.floor(gx), iz = Math.floor(gz);
+  const fx = gx - ix, fz = gz - iz;
+  const east = cornerHeight(ix + 1, iz), south = cornerHeight(ix, iz + 1);
+  if (fx + fz <= 1) {
+    const corner = cornerHeight(ix, iz);
+    return corner + (east - corner) * fx + (south - corner) * fz;
+  }
+  const corner = cornerHeight(ix + 1, iz + 1);
+  return corner + (south - corner) * (1 - fx) + (east - corner) * (1 - fz);
+}
+
+// The land as it lay before Frostpeak was cut into it
+export function valleyHeight(x, z) {
   // Base rolling hills
   let h = fbm2D(x * 0.004, z * 0.004, { octaves: 5, seed: 11 }) * 34 - 10;
   // Distant mountains ring the playable area
@@ -37,6 +72,9 @@ export { CASTLE_PLATEAU, LAKE, SIZE as TERRAIN_SIZE };
 const PATH_POINTS = [
   [30, 120], [22, 80], [10, 52], [16, 34], [8, 6], [-2, -20], [2, -44], [5, -70], [2, -92],
 ];
+const PATH_DIRT = new THREE.Color(0x8a6f50);
+const PATH_SNOW = new THREE.Color(0x929db2);
+
 export function distanceToPath(x, z) {
   let best = Infinity;
   for (let i = 0; i < PATH_POINTS.length - 1; i++) {
@@ -64,6 +102,8 @@ export class Terrain {
     const sand = new THREE.Color(0x9a8c66);
     const dirt = new THREE.Color(0x7a6248);
     const snow = new THREE.Color(0xdfe4ea);
+    const drift = new THREE.Color(0xc2ccda);
+    const packed = new THREE.Color(0x929db2);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -88,6 +128,12 @@ export class Terrain {
       // Snow caps
       const snowAmt = THREE.MathUtils.smoothstep(h, 95, 130) * (1 - slope * 0.5);
       tmp.lerp(snow, snowAmt);
+      // Frostpeak is white all year, but for the steepest rock
+      const frost = frostAt(x, z, h);
+      if (frost > 0) {
+        tmp.lerp(drift, frost * (1 - slope * 0.85));
+        tmp.lerp(packed, frost * 0.6 * (1 - THREE.MathUtils.smoothstep(distanceToTrail(x, z), 1.5, 4)));
+      }
 
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;
@@ -142,7 +188,9 @@ float tNoise(vec2 p) {
     this.mesh.castShadow = false;
     scene.add(this.mesh);
 
-    scene.add(this.buildPathRibbon());
+    scene.add(this.buildPathRibbon(PATH_POINTS, () => PATH_DIRT));
+    scene.add(this.buildPathRibbon(TRAIL, (x, z, y, out) => (
+      out.copy(PATH_DIRT).lerp(PATH_SNOW, frostAt(x, z, y)))));
   }
 
   setWetness(w) {
@@ -153,46 +201,40 @@ float tNoise(vec2 p) {
     if (this._shader) this._shader.uniforms.uSnow.value = s;
   }
 
-  // Draped dirt ribbon following PATH_POINTS, sampled densely and offset just
-  // above the terrain to avoid z-fighting.
-  buildPathRibbon() {
+  // A ribbon laid over the ground along a line of points, curving through them
+  // and fading out at the sides. `colorAt` paints it as it goes.
+  buildPathRibbon(points, colorAt) {
+    const curve = new THREE.CatmullRomCurve3(
+      points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
+    const rows = Math.ceil(curve.getLength() / 1.5);
     const positions = [];
-    const uvs = [];
+    const colors = [];
     const indices = [];
-    const halfW = 1.7;
-    let ring = 0;
-    for (let i = 0; i < PATH_POINTS.length - 1; i++) {
-      const [ax, az] = PATH_POINTS[i], [bx, bz] = PATH_POINTS[i + 1];
-      const segLen = Math.hypot(bx - ax, bz - az);
-      const steps = Math.max(2, Math.ceil(segLen / 2));
-      for (let sIdx = 0; sIdx <= steps; sIdx++) {
-        if (i > 0 && sIdx === 0) continue; // shared with previous segment end
-        const t = sIdx / steps;
-        const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-        // Direction (smoothed by neighboring segment at joints)
-        let dx = bx - ax, dz = bz - az;
-        const dl = Math.hypot(dx, dz);
-        dx /= dl; dz /= dl;
-        const nx = -dz, nz = dx; // perpendicular
-        for (const side of [-1, 1]) {
-          const px = x + nx * halfW * side, pz = z + nz * halfW * side;
-          positions.push(px, terrainHeight(px, pz) + 0.07, pz);
-          uvs.push(side * 0.5 + 0.5, ring * 0.25);
-        }
-        if (ring > 0) {
-          const b0 = (ring - 1) * 2, b1 = ring * 2;
-          indices.push(b0, b1, b0 + 1, b0 + 1, b1, b1 + 1);
-        }
-        ring++;
-      }
+    const at = new THREE.Vector3(), along = new THREE.Vector3();
+    const tint = new THREE.Color();
+    for (let row = 0; row <= rows; row++) {
+      curve.getPointAt(row / rows, at);
+      curve.getTangentAt(row / rows, along);
+      const wear = fbm2D(at.x * 0.3, at.z * 0.3, { octaves: 2, seed: 63 }) * 0.7;
+      [-1, -0.55, 0.55, 1].forEach((side, column) => {
+        const off = side * (1.7 + wear);
+        const x = at.x - along.z * off, z = at.z + along.x * off;
+        const y = drawnHeight(x, z);
+        positions.push(x, y + 0.06, z);
+        const { r, g, b } = colorAt(x, z, y, tint);
+        colors.push(r, g, b, Math.abs(side) === 1 ? 0 : 0.85);
+        if (row === 0 || column === 0) return;
+        const here = row * 4 + column, before = here - 4;
+        indices.push(before - 1, before, here - 1, before, here, here - 1);
+      });
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 4));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x8a6f50, roughness: 0.95,
+      vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     const mesh = new THREE.Mesh(geo, mat);

@@ -1,4 +1,5 @@
 import { ringSpot } from './tactics.js';
+import { SHELVES } from '../world/frostpeak/mountain.js';
 
 // Where the Hollow have settled, as plain data. A camp fights as one, and fills
 // again only after everyone in it has fallen and it has stood empty a while.
@@ -6,11 +7,12 @@ import { ringSpot } from './tactics.js';
 //   keepers  [kind, x, z] measured from the middle of the camp
 //   purse    crowns for clearing it, on top of what its keepers carried
 //   fire     what burns in the middle; nests have none
+//   rime     made of ice and bones instead of brambles, for up on Frostpeak
 
 // A pack asleep in a ring
-const nest = (count) => Array.from({ length: count }, (_, i) => {
+const nest = (count, kind = 'gnawling') => Array.from({ length: count }, (_, i) => {
   const spot = ringSpot({ x: 0, z: 0 }, 3.2, i, count);
-  return ['gnawling', spot.x, spot.z];
+  return [kind, spot.x, spot.z];
 });
 
 export const CAMPS = [
@@ -44,5 +46,18 @@ export const CAMPS = [
       ['archer', 0, -8], ['mender', 3, -5],
     ],
     purse: 160, xp: 180,
+  },
+  {
+    id: 'den', name: 'The Den', x: SHELVES.den.x, z: SHELVES.den.z, rime: true,
+    keepers: nest(4, 'hound'), purse: 70, xp: 90,
+  },
+  {
+    id: 'watch', name: 'The White Fire', x: SHELVES.watch.x, z: SHELVES.watch.z, fire: 0x9fe2ff, rime: true,
+    keepers: [['rimecaller', -3, 5], ['shield', 5, 5], ['archer', 7, -2], ['archer', -6, -4]],
+    purse: 110, xp: 130,
+  },
+  {
+    id: 'windward', name: 'The Windward Pack', x: -494, z: -418, rime: true,
+    keepers: [...nest(3, 'hound'), ['rimecaller', 0, -6]], purse: 120, xp: 150,
   },
 ];

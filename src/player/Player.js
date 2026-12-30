@@ -19,6 +19,8 @@ const GRAVITY = 24;
 const DODGE_SPEED = 12.5;
 const DODGE_TIME = 0.48;
 const COYOTE = 0.12;
+// How much of your footing is left on ice, pushing off and trying to stop
+const ICE_PUSH = 0.18, ICE_STOP = 0.05;
 
 export const PLAYER_START = Object.freeze({
   x: 21,
@@ -53,6 +55,8 @@ export class Player {
     this.maxHealth = 100;
     this.mana = 100;
     this.maxMana = 100;
+    this.warmth = null; // set from outside; see systems/Warmth.js
+    this.chill = 0;     // how cold it says we are, 0 to 1
 
     this._moveDir = new THREE.Vector3();
     this._fwd = new THREE.Vector3();
@@ -175,12 +179,16 @@ export class Player {
       this.swimming = false;
     }
 
+    // Only feet on the ground are any the worse for ice
+    this.surface = this.grounded ? this.world.surfaceAt?.(this.position) : null;
+    const grip = this.surface !== 'ice' ? 1 : hasInput ? ICE_PUSH : ICE_STOP;
+
     const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
     const m = this.mods;
     const targetSpeed = hasInput
       ? (this.flying ? FLY_SPEED * (m?.flightSpeed ?? 1) * (sprinting ? 1.45 : 1)
         : this.swimming ? SWIM_SPEED
-        : sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED)
+        : sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED) * (1 - 0.25 * this.chill)
       : 0;
 
     // Dodge
@@ -200,7 +208,7 @@ export class Player {
       // Smooth horizontal acceleration
       const vx = this._moveDir.x * targetSpeed;
       const vz = this._moveDir.z * targetSpeed;
-      const t = 1 - Math.exp(-ACCEL * dt / Math.max(targetSpeed, WALK_SPEED));
+      const t = 1 - Math.exp(-ACCEL * grip * dt / Math.max(targetSpeed, WALK_SPEED));
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, vx, t);
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, t);
 
@@ -270,7 +278,8 @@ export class Player {
     }
 
     // Mana regen
-    this.mana = Math.min(this.maxMana, this.mana + dt * 12 * (this.mods?.manaRegen ?? 1));
+    this.mana = Math.min(this.maxMana, this.mana + 
+      dt * 12 * (this.mods?.manaRegen ?? 1) * (1 - 0.5 * this.chill));
 
     // Drive model
     this.model.root.position.copy(this.position);
@@ -281,7 +290,8 @@ export class Player {
     if (this.grounded && !this.swimming && hSpeed > 1.5) {
       const stridePhase = Math.sin(this.model._phase);
       if (this._lastStride !== undefined && Math.sign(stridePhase) !== Math.sign(this._lastStride)) {
-        this.audio?.footstep(this.position);
+        this.audio?.footstep(this.position, this.surface);
+        this.onStep?.(this.surface);
       }
       this._lastStride = stridePhase;
     }

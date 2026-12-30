@@ -2,7 +2,10 @@
 // one spot, so you can find them again.
 //
 // Each has a greeting and a few things to talk about; `when` can hold a topic
-// back until something has happened, given what WorldState remembers.
+// back until something has happened, given what WorldState remembers and how the
+// quests stand. Once a topic with `sets` is heard, WorldState remembers that too.
+
+import { MOUNTAIN_FOLK } from './frostpeak/people.js';
 
 // Bramwell has his stall already; this is only what he has to say
 export const MERCHANT = {
@@ -109,6 +112,21 @@ export const VILLAGERS = [
         answer: 'I saw the light on the water. My grandmother said four fires would do it. She ' +
           'also said never to be the one who did.',
       },
+      {
+        ask: 'Who had the net, the day of the pike?',
+        when: (ws, quests) => quests.status('brothers') === 'active',
+        sets: 'fennAnswered',
+        answer: 'He sent you. … He had the net. Of course he had the net, he was always the ' +
+          'better hand with one. I only ever wanted him to come down here and say so. Tell him ' +
+          'there is room on the dock.',
+      },
+      {
+        ask: 'Has your brother been?',
+        when: (ws, quests) => quests.isDone('brothers'),
+        answer: 'He came. He sat there, I sat here. We did not say anything, and we did not say ' +
+          'it for hours. It was the best day’s fishing I have had in thirty years.',
+      },
     ],
   },
+  ...MOUNTAIN_FOLK,
 ];

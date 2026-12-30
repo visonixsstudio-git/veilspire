@@ -95,7 +95,7 @@ export class HUD {
         .bub::after { content: ''; position: absolute; left: 50%; bottom: -6px;
           transform: translateX(-50%); border-left: 6px solid transparent;
           border-right: 6px solid transparent; border-top: 6px solid rgba(12,17,28,0.82); }
-        #toast { position: absolute; right: 28px; top: 96px; color: #e8f0fa; font-size: 13.5px;
+        #toast { position: absolute; right: 240px; top: 84px; color: #e8f0fa; font-size: 13.5px;
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
           border: 1px solid rgba(190,210,235,0.25); }

@@ -19,16 +19,20 @@ existing game, film, book, publisher, or entertainment franchise.
 
 - A procedural 3D world with a castle, village, ruins, cavern, weather, and a
   day/night cycle
+- Frostpeak, a snowbound mountain with a marked trail, squalls and a cold that
+  has to be kept off: light the cairns on the way up, shelter at the lodge, and
+  slide across the tarn
 - Third-person exploration, swimming, flight, lock-on combat, spells, enemies,
   a boss encounter, quests, dialogue, equipment, crafting, and progression
 - Touch controls with a movement stick, swipe camera, combat buttons, safe-area
   support, and portrait/landscape phone layouts
-- A north-up valley map with color-coded markers for the player, main and side
-  objectives, unopened treasure, and living enemies
-- A quest journal, a three-part main story, and eleven side quests from people
+- North-up maps of the valley and the mountain, with color-coded markers for the
+  player, main and side objectives, unopened treasure, and living enemies
+- A quest journal, a three-part main story, and sixteen side quests from people
   around the valley, with notes on every creature you have met
 - Camps of the Hollow, whose archers, shieldbearers, menders and gnawling packs
-  fight together, and spirits and golems between them
+  fight together, frost hounds and rimecallers on the mountain, and spirits and
+  golems between them
 - Harvestable Ember Caps and Frost Leaves for the brewing loop
 - Procedurally synthesized ambience and effects
 - Three save slots with autosave, a title screen, a pause menu, settings for
@@ -71,6 +75,7 @@ local verification, not as a production server.
 | Push / ember / frost / levitate | E / R / C / V |
 | Lock on / interact / fly | Tab / F / G |
 | Character panel / journal / potions | I / J / 1 or 2 |
+| Light a cairn | R, or any other fire, close to it |
 | Veilbreak | T |
 | Pause | Esc or P |
 | Controls panel / profiler | ? or `/` / F3 |

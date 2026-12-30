@@ -13,7 +13,7 @@ const LEASH = 55;   // how far from home a chase may lead
 const HIDDEN = 120; // further than this they are neither drawn nor moved
 
 export class Hollow {
-  constructor(scene, world, x, z, { kind, glow, build, notice = 32, turnSpeed = 6, weight = 0.7 }) {
+  constructor(scene, world, x, z, { kind, glow, build, coat, notice = 32, turnSpeed = 6, weight = 0.7 }) {
     this.kind = kind;
     this.scene = scene;
     this.world = world;
@@ -25,7 +25,7 @@ export class Hollow {
     this.camp = null;  // where it lives, if it lives with others
     this.heard = 0;    // seconds until a shout from the camp reaches it
 
-    this.body = new HollowBody(kind, glow, build);
+    this.body = new HollowBody(kind, glow, build, coat);
     this.group = this.body.root;
     this.home = { x, z };
     this.position = new THREE.Vector3(x, world.groundHeight(x, z), z);

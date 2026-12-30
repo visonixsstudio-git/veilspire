@@ -224,18 +224,22 @@ export class AudioEngine {
     o.start(t); o.stop(t + 0.4);
   }
 
-  footstep(pos = null) {
+  // Snow creaks a little longer than earth, and ice clicks
+  footstep(pos = null, surface = 'ground') {
+    const [pitch, loud, decay] = {
+      snow: [1500, 1.15, 0.13], ice: [3400, 0.6, 0.035],
+    }[surface] ?? [500, 1, 0.07];
     if (this.ctx.state !== 'running') return;
     const out = this._dest(pos);
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
-    src.buffer = this._noiseBuffer(0.12);
+    src.buffer = this._noiseBuffer(0.2);
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 500 + Math.random() * 250;
+    lp.frequency.value = pitch * (1 + Math.random() * 0.5);
     const g = this.ctx.createGain();
     src.connect(lp); lp.connect(g); g.connect(out);
-    this._env(g, t, 0.004, 0.1 + Math.random() * 0.05, 0.07);
-    src.start(t); src.stop(t + 0.15);
+    this._env(g, t, 0.004, (0.1 + Math.random() * 0.05) * loud, decay);
+    src.start(t); src.stop(t + 0.2);
   }
 }

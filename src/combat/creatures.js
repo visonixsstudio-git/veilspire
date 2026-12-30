@@ -60,6 +60,26 @@ export const CREATURES = {
       [4, 'It hurries to whoever is hurt worst, which tells you where it will be.'],
     ],
   },
+  hound: {
+    about: 'A wolf the cold got into and did not leave. They hunt on Frostpeak, and can hear ' +
+      'somebody running from one side of it to the other.',
+    facts: [
+      [1, 'It drops its head before it charges, and the pale line is where it will go. It ' +
+        'cannot turn once it is moving.'],
+      [3, 'After a miss it slides, side on to you, and every blow counts for half as much again.'],
+      [8, 'Walk, and it may never notice you. Stand in front of a rock, and it will notice the rock.'],
+    ],
+  },
+  rimecaller: {
+    about: 'A Hollow that went up the mountain one autumn and was still there in spring. It ' +
+      'does not throw anything. It asks the ground to.',
+    facts: [
+      [1, 'When the ring on the ground is full, the ice comes. It aims for where you are ' +
+        'going, so change your mind.'],
+      [2, 'Any real blow while its arms are raised and the ice stays where it was.'],
+      [5, 'Frost hardly slows the things that live up here. Fire upsets all of them.'],
+    ],
+  },
   boss: {
     about: 'The keeper of the deep wood, grown around a heart that burns. The ring slept, and ' +
       'so did it.',

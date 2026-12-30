@@ -1,8 +1,13 @@
 import { TALENTS } from '../systems/Progression.js';
+import { GEAR } from '../systems/Equipment.js';
 import { ITEMS, RECIPES } from '../systems/Inventory.js';
+import { make } from './dom.js';
+
+const SLOTS = { wand: 'Wand', amulet: 'Amulet', robe: 'Robes' };
 
 // 'I' opens the character sheet: level, XP, talent trees, shard tally.
 // Clicking an unlocked node spends a point and immediately changes gameplay.
+// Whatever gear you own can be put on from here as well.
 
 export class CharacterPanel {
   constructor(container, progression, player, collectibles, input, inventory = null) {
@@ -55,6 +60,16 @@ export class CharacterPanel {
           background: rgba(255,255,255,0.03); }
         .bag .it .n { color: #ffd27a; }
         .bag .empty { color: #6f819a; font-size: 12.5px; font-style: italic; }
+        .worn { display: grid; grid-template-columns: 62px 1fr; gap: 9px 12px; align-items: start; }
+        .worn .where { padding-top: 9px; font-size: 12px; color: #8fa6c4; letter-spacing: 1px; }
+        .worn .pieces { display: flex; flex-wrap: wrap; gap: 9px; }
+        .worn button { max-width: 230px; padding: 7px 12px; text-align: left; font: inherit;
+          font-size: 12.5px; color: #dce8f5; cursor: pointer; border-radius: 9px;
+          border: 1px solid rgba(190,210,235,0.22); background: rgba(255,255,255,0.03); }
+        .worn button:hover { background: rgba(90,130,190,0.22); }
+        .worn button.on { border-color: rgba(255,210,122,0.7); background: rgba(255,210,122,0.09);
+          cursor: default; }
+        .worn .what { margin-top: 3px; font-size: 11px; color: #93a8c4; }
         .brews { display: flex; flex-wrap: wrap; gap: 9px; }
         .brew { padding: 8px 13px; border-radius: 9px; font-size: 12.5px; cursor: pointer;
           border: 1px solid rgba(190,210,235,0.25); background: rgba(90,130,190,0.16); }
@@ -68,6 +83,8 @@ export class CharacterPanel {
         <div class="xpwrap"><div class="fill" id="cs-xp"></div></div>
         <div class="pts" id="cs-pts"></div>
         <div class="trees" id="cs-trees"></div>
+        <h3 class="sechead">worn</h3>
+        <div class="worn" id="cs-worn"></div>
         <h3 class="sechead">satchel</h3>
         <div class="bag" id="cs-bag"></div>
         <h3 class="sechead">brewing</h3>
@@ -82,6 +99,7 @@ export class CharacterPanel {
     this.ptsEl = el.querySelector('#cs-pts');
     this.treesEl = el.querySelector('#cs-trees');
     this.shardsEl = el.querySelector('#cs-shards');
+    this.wornEl = el.querySelector('#cs-worn');
     this.bagEl = el.querySelector('#cs-bag');
     this.brewsEl = el.querySelector('#cs-brews');
 
@@ -141,7 +159,31 @@ export class CharacterPanel {
       parts.push(`Gear ${c.owned}/${c.total}`);
     }
     this.shardsEl.textContent = parts.join('  ·  ');
+    this.refreshWorn();
     this.refreshBag();
+  }
+
+  // Everything owned, one row for each place it can be worn
+  refreshWorn() {
+    if (!this.equipment) return;
+    const { equipped } = this.equipment;
+    const rows = [];
+    for (const [slot, label] of Object.entries(SLOTS)) {
+      const pieces = make('div', 'pieces');
+      for (const [id, gear] of Object.entries(GEAR)) {
+        if (gear.slot !== slot || !this.equipment.owns(id)) continue;
+        const piece = make('button', equipped[slot] === id ? 'on' : '');
+        piece.append(make('div', 'name', gear.name));
+        if (gear.desc) piece.append(make('div', 'what', gear.desc));
+        piece.onclick = () => {
+          this.equipment.equip(id);
+          this.refresh();
+        };
+        pieces.append(piece);
+      }
+      rows.push(make('div', 'where', label), pieces);
+    }
+    this.wornEl.replaceChildren(...rows);
   }
 
   refreshBag() {
