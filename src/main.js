@@ -38,6 +38,11 @@ engine.addSystem({
   },
   lateUpdate(dt) {
     camera.update(dt);
+    // Underwater: deep teal fog swallows the view
+    if (engine.camera.position.y < world.waterLevel) {
+      engine.scene.fog.color.setHex(0x0d3540);
+      engine.scene.fog.density = 0.045;
+    }
   },
 });
 

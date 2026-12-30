@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { WizardModel } from './WizardModel.js';
+import { SWIM_LEVEL_OFFSET, shouldStartSwim } from './moveModes.js';
 
 // Third-person character controller: walk/sprint/jump/dodge with gravity,
 // terrain + collider collision, camera-relative movement, smooth turning.
 
 const WALK_SPEED = 4.2;
 const RUN_SPEED = 8.6;
+const SWIM_SPEED = 3.0;
 const ACCEL = 28;
 const JUMP_V = 8.5;
 const GRAVITY = 24;
@@ -68,10 +70,27 @@ export class Player {
     const hasInput = this._moveDir.lengthSq() > 0.001;
     if (hasInput) this._moveDir.normalize();
 
+    // Swim detection: deep water underfoot and body at/below the surface
+    const ground = this.world.groundHeight(this.position.x, this.position.z, this.position.y);
+    const waterLevel = this.world.waterLevel;
+    const deepWater = ground < waterLevel - 1.1;
+    if (shouldStartSwim({
+      swimming: this.swimming,
+      groundY: ground,
+      waterLevel,
+      y: this.position.y,
+    })) {
+      this.swimming = true;
+      this.velocity.y = 0;
+    } else if (this.swimming && !deepWater) {
+      this.swimming = false;
+    }
+
     const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
     const m = this.mods;
     const targetSpeed = hasInput
-      ? (sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED)
+      ? (this.swimming ? SWIM_SPEED
+        : sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED)
       : 0;
 
     // Dodge
@@ -105,14 +124,18 @@ export class Player {
       }
     }
 
-    // Gravity + jump
-    if (this.grounded) {
+    // Gravity + jump (buoyancy while swimming)
+    if (this.swimming) {
+      const targetY = this.world.waterLevel - SWIM_LEVEL_OFFSET;
+      this.velocity.y = (targetY - this.position.y) * 6;
+      this.coyoteTimer = 0;
+    } else if (this.grounded) {
       this.coyoteTimer = COYOTE;
     } else {
       this.coyoteTimer -= dt;
       this.velocity.y -= GRAVITY * dt;
     }
-    if (input.wasPressed('Space') && this.coyoteTimer > 0 && !this.isDodging) {
+    if (input.wasPressed('Space') && this.coyoteTimer > 0 && !this.isDodging && !this.swimming) {
       this.velocity.y = JUMP_V;
       this.grounded = false;
       this.coyoteTimer = 0;
@@ -128,11 +151,15 @@ export class Player {
 
     // Terrain (recompute after collision push-out)
     const groundNow = this.world.groundHeight(this.position.x, this.position.z, this.position.y);
-    if (this.position.y <= groundNow + 0.02) {
-      this.position.y = groundNow;
-      if (this.velocity.y < 0) this.velocity.y = 0;
-      this.grounded = true;
-    } else if (this.position.y > groundNow + 0.1) {
+    if (!this.swimming) {
+      if (this.position.y <= groundNow + 0.02) {
+        this.position.y = groundNow;
+        if (this.velocity.y < 0) this.velocity.y = 0;
+        this.grounded = true;
+      } else if (this.position.y > groundNow + 0.1) {
+        this.grounded = false;
+      }
+    } else {
       this.grounded = false;
     }
 
@@ -142,7 +169,7 @@ export class Player {
 
     const hSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     // Footsteps: fire when the stride phase crosses each half-cycle
-    if (this.grounded && hSpeed > 1.5) {
+    if (this.grounded && !this.swimming && hSpeed > 1.5) {
       const stridePhase = Math.sin(this.model._phase);
       if (this._lastStride !== undefined && Math.sign(stridePhase) !== Math.sign(this._lastStride)) {
         this.audio?.footstep(this.position);
@@ -150,7 +177,8 @@ export class Player {
       this._lastStride = stridePhase;
     }
     let mode = 'idle';
-    if (this.isDodging) mode = 'dodge';
+    if (this.swimming) mode = 'swim';
+    else if (this.isDodging) mode = 'dodge';
     else if (!this.grounded) mode = 'air';
     else if (hSpeed > 0.3) mode = 'move';
     this.model.animate(dt, {
