@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { resolveCapsuleColliders } from '../../src/util/collisionMath.js';
 import { Catacombs } from '../../src/world/catacombs/Catacombs.js';
+import { Halls } from '../../src/world/catacombs/Halls.js';
 import {
   FLOOR, ROOMS, STAIR, centreOf, clearWalk, inRoom, isUnderground, openCells, roofAt, roomAt,
   roomOfCell, towards, wayTo,
@@ -31,7 +32,7 @@ describe('Catacomb plan', () => {
   });
 
   it('is walled in all the way round', () => {
-    const { colliders } = new Catacombs(new THREE.Scene());
+    const { colliders } = new Halls(new THREE.Group());
     for (const [col, row] of openCells()) {
       if (roomOfCell(col, row).id === 'well') continue; // all steps
       const { x, z } = centreOf(col, row);
@@ -58,5 +59,26 @@ describe('Catacomb plan', () => {
   it('has its highest roofs over its largest rooms', () => {
     const over = (id) => { const { x, z } = inRoom(id); return roofAt(x, z) - FLOOR; };
     assert.ok(over('hall') > over('landing') && over('landing') > over('gallery'));
+  });
+});
+
+describe('Catacomb furniture', () => {
+  it('leaves room to walk from one end to the other', () => {
+    const { colliders } = new Catacombs(new THREE.Scene());
+    const stops = ['landing', 'hall', 'westway', 'ossuary', 'vaultway', 'vault', 'vaultway', 'ossuary',
+      'westway', 'hall', 'eastway', 'chapel', 'cellway', 'cells', 'cellway', 'chapel', 'eastway', 'hall',
+      'gallery', 'tomb'].map((id) => inRoom(id));
+    const at = { ...stops[0], y: FLOOR };
+    for (const stop of stops.slice(1)) {
+      let steps = 0;
+      while (Math.hypot(at.x - stop.x, at.z - stop.z) > 1) {
+        assert.ok(steps++ < 1200, `never got to ${roomAt(stop.x, stop.z).id}`);
+        const next = wayTo(at, stop);
+        const far = Math.hypot(next.x - at.x, next.z - at.z);
+        at.x += (next.x - at.x) / far * 0.15;
+        at.z += (next.z - at.z) / far * 0.15;
+        resolveCapsuleColliders(at, 0.42, 1.75, colliders);
+      }
+    }
   });
 });

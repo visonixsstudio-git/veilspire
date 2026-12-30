@@ -35,24 +35,6 @@ export class Halls {
     this._buildStair();
   }
 
-  // Copies of one shape, each { at, turn, size, shade }
-  _stamp(geometry, material, pieces) {
-    const mesh = new THREE.InstancedMesh(geometry, material, pieces.length);
-    const colour = new THREE.Color();
-    pieces.forEach(({ at, turn = 0, size = [1, 1, 1], shade }, i) => {
-      this._pose.position.set(...at);
-      this._pose.rotation.set(0, turn, 0);
-      this._pose.scale.set(...size);
-      this._pose.updateMatrix();
-      mesh.setMatrixAt(i, this._pose.matrix);
-      if (shade) mesh.setColorAt(i, colour.setRGB(...shade));
-    });
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
-    return mesh;
-  }
-
   _shade(base) {
     const v = base * (0.78 + this._rng() * 0.4);
     return [v, v * 0.97, v * 0.93];
@@ -96,8 +78,8 @@ export class Halls {
       }
     }
     const block = new THREE.BoxGeometry(1, 1, 1);
-    this._stamp(block, STONE, stones);
-    this._stamp(block, MORTAR, backs);
+    this.mason.stamp(block, STONE, stones);
+    this.mason.stamp(block, MORTAR, backs);
     for (const [col, row, wide] of wallRuns()) {
       const { x, z } = centreOf(col + (wide - 1) / 2, row);
       // Stands a little proud, because the stones do
@@ -121,8 +103,8 @@ export class Halls {
       }
     }
     const block = new THREE.BoxGeometry(1, 1, 1);
-    this._stamp(block, MORTAR, beds);
-    this._stamp(block, STONE, slabs);
+    this.mason.stamp(block, MORTAR, beds);
+    this.mason.stamp(block, STONE, slabs);
   }
 
   _closeRoof() {
@@ -147,8 +129,8 @@ export class Halls {
       }
     }
     const block = new THREE.BoxGeometry(1, 1, 1);
-    this._stamp(block, ROOF, slabs);
-    this._stamp(block, STONE, ribs);
+    this.mason.stamp(block, ROOF, slabs);
+    this.mason.stamp(block, STONE, ribs);
   }
 
   _hangTorches() {
@@ -183,8 +165,8 @@ export class Halls {
       this.group.add(light);
       this.torches.push({ at: [x, y, z], light, bright: 40, large: 1.9, phase: this._rng() * 20 });
     }
-    this._stamp(new THREE.BoxGeometry(1, 1, 1), IRON, brackets);
-    this.flames = this._stamp(new THREE.OctahedronGeometry(0.17, 0), FLAME, this.torches);
+    this.mason.stamp(new THREE.BoxGeometry(1, 1, 1), IRON, brackets);
+    this.flames = this.mason.stamp(new THREE.OctahedronGeometry(0.17, 0), FLAME, this.torches);
   }
 
   // Steps going up into daylight. Nobody climbs them; standing at the foot is enough.

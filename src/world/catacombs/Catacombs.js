@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FLOOR, STAIR, isUnderground } from './plan.js';
 import { Halls } from './Halls.js';
+import { Furnishings } from './Furnishings.js';
 
 // Everything under the graveyard, as one piece of the world. Nothing of it is
 // drawn, or moves, until somebody goes down the stair.
@@ -12,7 +13,8 @@ export class Catacombs {
     this.group = new THREE.Group();
     this.group.visible = false;
     this.halls = new Halls(this.group);
-    this.colliders = [...this.halls.colliders];
+    this.furnishings = new Furnishings(this.group);
+    this.colliders = [...this.halls.colliders, ...this.furnishings.colliders];
     scene.add(this.group);
   }
 
@@ -27,6 +29,8 @@ export class Catacombs {
 
   update(dt, elapsed, playerPos) {
     this.group.visible = !!playerPos && this.isInside(playerPos);
-    if (this.group.visible) this.halls.update(elapsed);
+    if (!this.group.visible) return;
+    this.halls.update(elapsed);
+    this.furnishings.update(elapsed, playerPos);
   }
 }
