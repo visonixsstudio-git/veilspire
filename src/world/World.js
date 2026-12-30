@@ -6,6 +6,7 @@ import { Vegetation } from './Vegetation.js';
 import { Water } from './Water.js';
 import { Settlements } from './Settlements.js';
 import { Cavern, CAVERN } from './Cavern.js';
+import { Classroom, MovingStair } from './Classroom.js';
 import { resolveCapsuleColliders, ledgeHeight } from '../util/collisionMath.js';
 
 // Aggregates all world content and provides collision queries for gameplay.
@@ -18,9 +19,12 @@ export class World {
     this.castle = new Castle(scene);
     this.settlements = new Settlements(scene, null); // spells wired in main
     this.cavern = new Cavern(scene);
+    this.classroom = new Classroom(scene);
+    this.stair = new MovingStair(scene);
     this.vegetation = new Vegetation(scene,
       [
         ...this.castle.buildingRects, ...this.settlements.buildingRects,
+        ...this.classroom.buildingRects,
         // Nothing grows on the cavern floor
         {
           minX: CAVERN.x - CAVERN.r - 3, maxX: CAVERN.x + CAVERN.r + 3,
@@ -32,7 +36,7 @@ export class World {
 
     this.colliders = [
       ...this.castle.colliders, ...this.settlements.colliders,
-      ...this.cavern.colliders,
+      ...this.cavern.colliders, ...this.classroom.colliders,
       ...this.vegetation.colliders,
     ];
     // Spatial hash for colliders so per-frame queries stay cheap.
@@ -55,7 +59,8 @@ export class World {
     }
   }
 
-  // Walkable height: terrain, raised by the tops of box colliders you are already standing at or above (ledges).
+  // Walkable height: terrain, raised by interior floors, the moving stair, and
+  // the tops of box colliders you are already standing at or above (ledges).
   groundHeight(x, z, fromY = -Infinity) {
     let base = terrainHeight(x, z);
     if (fromY > -Infinity) {
@@ -64,6 +69,18 @@ export class World {
         if (c.type === 'box' && c.box) boxes.push(c.box);
       }
       base = ledgeHeight(x, z, fromY, boxes, base);
+    }
+    const cr = this.classroom;
+    if (cr) {
+      const b = cr.bounds;
+      // The classroom sits on a plinth, so its floor is the walking surface
+      if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) {
+        base = Math.max(base, cr.floorY + 0.3);
+      }
+    }
+    if (this.stair) {
+      const s = this.stair.surfaceHeight({ x, z });
+      if (s !== null && s > base) return s;
     }
     return base;
   }
@@ -126,7 +143,8 @@ export class World {
   update(dt, elapsed, playerPos = null) {
     // Indoor factor eases fog/sun down inside the great hall
     if (playerPos) {
-      const inside = (this.castle.isInsideHall(playerPos) || this.cavern.isInside(playerPos)) ? 1 : 0;
+      const inside = (this.castle.isInsideHall(playerPos) || this.cavern.isInside(playerPos)
+        || this.classroom.isInside(playerPos)) ? 1 : 0;
       this._interior = THREE.MathUtils.lerp(this._interior ?? 0, inside, 1 - Math.exp(-3 * dt));
       this.sky.interiorFactor = this._interior;
     }
@@ -136,6 +154,8 @@ export class World {
     this.castle.update(dt, elapsed, playerPos);
     this.settlements.update(dt, elapsed);
     this.cavern.update(dt, elapsed, playerPos);
+    this.classroom.update(dt, elapsed, playerPos);
+    this.stair.update(dt, elapsed);
     // Window glow at night
     const night = 1 - THREE.MathUtils.smoothstep(this.sky.sunElevation ?? 1, -0.12, 0.15);
     this.castle.setNightAmount(night);
