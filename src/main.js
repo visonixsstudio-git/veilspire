@@ -17,6 +17,7 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Karma } from './systems/Karma.js';
+import { Profiler } from './core/Profiler.js';
 import { Equipment, GEAR } from './systems/Equipment.js';
 import { Caches } from './world/Caches.js';
 import { ShopPanel } from './ui/ShopPanel.js';
@@ -184,6 +185,17 @@ enemies.onEnemyKilled = (enemy) => {
 };
 
 const listenerDir = new THREE.Vector3();
+
+// Profiler + adaptive quality (F3 toggles the overlay)
+const profiler = new Profiler(engine, container);
+engine.profiler = profiler;
+profiler.onTierChange = (t) => {
+  world.vegetation.setQuality({ grass: t.grass, lowDetailTrees: t.grass < 0.6 });
+  world.sky.sun.shadow.mapSize.setScalar(t.shadow);
+  world.sky.sun.shadow.map?.dispose();
+  world.sky.sun.shadow.map = null;
+};
+profiler.applyTier(engine.renderer, engine.bloom); // honour the starting tier
 
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
@@ -388,9 +400,17 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
+    if (engine.input.wasPressed('F3')) profiler.toggle();
     // Pointer lock swallows clicks on the HUD, so '?' does the same job as
     // the button without having to leave the game first
     if (engine.input.wasPressed('Slash')) hud.toggleHelp();
+    profiler.render({
+      objects: engine.scene.children.length,
+      instanced: world.vegetation.treeLodNear.length + world.vegetation.treeLodFar.length,
+      grass: world.vegetation.grass.count,
+      props: props.props.filter((p) => !p.broken).length,
+      enemies: enemies.enemies.filter((e) => !e.dead).length,
+    });
     hud.update(dt);
   },
 });
