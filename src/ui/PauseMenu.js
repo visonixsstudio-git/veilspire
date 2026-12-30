@@ -6,7 +6,7 @@
 const IGNORE_ESCAPE = 0.3;
 
 export class PauseMenu {
-  constructor(container, { onResume, onQuit }) {
+  constructor(container, { onResume, onSettings, onQuit }) {
     this.open = false;
     this.onResume = onResume;
     this._shownFor = 0;
@@ -39,6 +39,7 @@ export class PauseMenu {
         <h2>paused</h2>
         <div class="where"></div>
         <button type="button" class="resume">Resume</button>
+        <button type="button" class="settings">Settings</button>
         <button type="button" class="quit">Save and Quit to Title</button>
       </div>
     `;
@@ -47,6 +48,7 @@ export class PauseMenu {
     this.whereEl = el.querySelector('.where');
     this.resumeBtn = el.querySelector('.resume');
     this.resumeBtn.addEventListener('click', () => this.onResume());
+    el.querySelector('.settings').addEventListener('click', () => onSettings());
     el.querySelector('.quit').addEventListener('click', () => onQuit());
   }
 

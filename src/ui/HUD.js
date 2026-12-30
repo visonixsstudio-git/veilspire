@@ -272,9 +272,7 @@ export class HUD {
       }
     });
 
-    if (document.documentElement.classList.contains('touch-ui')
-        || 'ontouchstart' in window
-        || (navigator.maxTouchPoints || 0) > 0) {
+    if (document.documentElement.classList.contains('touch-ui')) {
       this.hint.innerHTML =
         'Touch controls · left stick move · right swipe look<br/>' +
         '<b>bolt</b> / <b>ward</b> / jump / dodge on the right · spells along the bottom<br/>' +

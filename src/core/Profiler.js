@@ -60,6 +60,15 @@ export class Profiler {
     return a[Math.floor(a.length * 0.95)];
   }
 
+  // 'auto' lets the governor decide; a tier by name holds it there
+  setGraphics(choice) {
+    const locked = TIERS.findIndex((t) => t.name === choice.toUpperCase());
+    this.autoQuality = locked < 0;
+    this.tier = locked < 0 ? Math.max(this.tier, this.bestTier) : locked;
+    this.settleTimer = 3;
+    this.applyTier(this.engine.renderer, this.engine.bloom);
+  }
+
   applyTier(renderer, bloomPass) {
     const t = TIERS[this.tier];
     this.engine.setPixelRatio(t.pixelRatio);

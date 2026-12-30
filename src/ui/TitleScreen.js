@@ -6,7 +6,7 @@ import { SlotList, formatPlayTime } from './SlotList.js';
 // the last slot played, so continuing that one is instant.
 
 export class TitleScreen {
-  constructor(container, { onContinue, onNew }) {
+  constructor(container, { onContinue, onNew, onSettings }) {
     this.container = container;
     this.onContinue = onContinue;
     this.onNew = onNew;
@@ -42,6 +42,7 @@ export class TitleScreen {
         <button type="button" class="continue">Continue<small></small></button>
         <button type="button" class="new">New Game</button>
         <button type="button" class="saves">Saved Games</button>
+        <button type="button" class="settings">Settings</button>
       </div>
       <div class="slots" hidden></div>
       <div class="menu back" hidden><button type="button">Back</button></div>
@@ -67,6 +68,7 @@ export class TitleScreen {
       if (free) this.onNew(free);
       else this.showSlots(true);
     });
+    el.querySelector('.settings').addEventListener('click', () => onSettings());
     this.savesBtn.addEventListener('click', () => this.showSlots(true));
     this.backMenu.addEventListener('click', () => this.showSlots(false));
   }

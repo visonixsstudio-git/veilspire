@@ -22,6 +22,11 @@ export class AudioEngine {
     this._up = [0, 1, 0];
   }
 
+  // 0 to 1. Eased over a moment so dragging the slider does not crackle
+  setVolume(volume) {
+    this.master.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.03);
+  }
+
   setPaused(paused) {
     this.paused = paused;
     if (paused) this.ctx.suspend();

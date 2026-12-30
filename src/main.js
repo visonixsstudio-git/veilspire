@@ -30,6 +30,9 @@ import { CharacterPanel } from './ui/CharacterPanel.js';
 import { MobileControls } from './ui/MobileControls.js';
 import { TitleScreen } from './ui/TitleScreen.js';
 import { PauseMenu } from './ui/PauseMenu.js';
+import { SettingsPanel } from './ui/SettingsPanel.js';
+import { settings } from './systems/Settings.js';
+import { prefersTouchLayout } from './util/deviceProfile.js';
 import { Minimap, LANDMARKS } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
 
@@ -232,7 +235,17 @@ function reloadInto(slot) {
   window.location.reload();
 }
 
+const settingsPanel = new SettingsPanel(container, settings, {
+  needsReload: () => prefersTouchLayout() !== mobile.enabled,
+  onReload() {
+    if (title.open) { window.location.reload(); return; }
+    autosave.save();
+    reloadInto(activeSlot());
+  },
+});
+
 const title = new TitleScreen(container, {
+  onSettings: () => settingsPanel.show(),
   onContinue(slot) {
     if (slot !== activeSlot()) { reloadInto(slot); return; }
     startPlaying();
@@ -265,6 +278,7 @@ if (!capturing) {
 
 const pause = new PauseMenu(container, {
   onResume: resumeGame,
+  onSettings: () => settingsPanel.show(),
   onQuit() {
     autosave.save();
     window.location.reload(); // which comes back to the title
@@ -304,7 +318,8 @@ titleFocus.y = world.groundHeight(titleFocus.x, titleFocus.z);
 
 // Behind the title the valley goes on with its weather, and nothing else
 function updateTitle(dt, elapsed) {
-  title.update(engine.input);
+  if (settingsPanel.open) settingsPanel.update(engine.input);
+  else title.update(engine.input);
   engine.input.suspended = true;
   weather.update(dt, elapsed);
   world.update(dt, elapsed, weather, titleFocus);
@@ -333,7 +348,16 @@ profiler.onTierChange = (t) => {
   world.sky.sun.shadow.map?.dispose();
   world.sky.sun.shadow.map = null;
 };
-profiler.applyTier(engine.renderer, engine.bloom); // honour the starting tier
+
+// Settings, applied once now and again whenever one changes
+const applySetting = {
+  volume: (v) => audio.setVolume(v),
+  graphics: (v) => profiler.setGraphics(v),
+  sensitivity: (v) => { camera.sensitivity = v; },
+  invertY: (v) => { camera.invertY = v; },
+};
+for (const [name, apply] of Object.entries(applySetting)) apply(settings.get(name));
+settings.onChange((name, value) => applySetting[name]?.(value));
 
 // Point lights are expensive, and how expensive depends on how many are lit:
 // three.js compiles the count into every material, so a light flicking on or
@@ -419,6 +443,7 @@ engine.addSystem({
     // Escape closes an open panel first, and only then pauses
     if (!pause.open && !panelOpen()
         && (engine.input.wasPressed('Escape') || engine.input.wasPressed('KeyP'))) pauseGame();
+    else if (settingsPanel.open) settingsPanel.update(engine.input);
     else if (pause.open) pause.update(rawDt, engine.input);
     if (pause.open) return;
     // Slow-mo during the finisher, easing back to normal as it ends
@@ -620,7 +645,7 @@ if (import.meta.env.DEV) {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
-    minimap, autosave, title, pause,
+    minimap, autosave, title, pause, settings, settingsPanel,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);
     },
