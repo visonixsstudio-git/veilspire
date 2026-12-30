@@ -1,5 +1,5 @@
 // Wands, amulets and robes. Wands and amulets feed the same mods pipeline the
-// talent tree uses; robes are cosmetic but genuinely restyle the character.
+// talent tree uses; robes restyle the character, and a few keep the cold out.
 
 import { readSection, writeSection } from './SaveStore.js';
 
@@ -46,6 +46,21 @@ export const GEAR = {
   robeStorm: {
     slot: 'robe', name: 'Stormweave Robes', found: true,
     desc: 'Slate shot through with lightning.', robe: 0x1e2836, trim: 0x7ec8e8,
+  },
+  // Frostpeak: `coat` is how much of the cold still gets through
+  wandRime: {
+    slot: 'wand', name: 'Rimewood Wand', found: true,
+    desc: 'It never quite thaws. Arc Bolt +65%, freeze +1.4s.',
+    boltDamage: 1.65, freezeBonus: 1.4,
+  },
+  amuletHearth: {
+    slot: 'amulet', name: 'Hearthstone', found: true,
+    desc: 'A coal that will not go out. A third less cold, mana regen +30%.',
+    coat: 0.67, manaRegen: 1.3,
+  },
+  robeFur: {
+    slot: 'robe', name: 'Highrest Furs', found: true,
+    desc: 'Smells of goat. Half as much cold gets in.', coat: 0.5, robe: 0x5a4a3c, trim: 0xe0dccf,
   },
   robeThorn: {
     slot: 'robe', name: 'Thornwood Robes', found: true,
@@ -104,13 +119,14 @@ export class Equipment {
 
   // Multipliers contributed by gear, merged into player.mods by Progression
   get mods() {
-    const out = { boltDamage: 1, manaRegen: 1, wardCost: 1, freezeBonus: 0 };
+    const out = { boltDamage: 1, manaRegen: 1, wardCost: 1, freezeBonus: 0, coat: 1 };
     for (const id of Object.values(this.equipped)) {
       const g = GEAR[id];
       if (!g) continue;
       if (g.boltDamage) out.boltDamage *= g.boltDamage;
       if (g.manaRegen) out.manaRegen *= g.manaRegen;
       if (g.wardCost) out.wardCost *= g.wardCost;
+      if (g.coat) out.coat *= g.coat;
       if (g.freezeBonus) out.freezeBonus += g.freezeBonus;
     }
     return out;

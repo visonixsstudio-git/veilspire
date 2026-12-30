@@ -12,7 +12,7 @@ import { readSection, writeSection } from '../systems/SaveStore.js';
 
 // [id, x, z, kind, reward, y?] — y is only given for interiors, where the
 // terrain height under the floor is not the height you can stand at.
-const CACHES = [
+export const CACHES = [
   ['gatehouse', 12, -52, 'box', { crowns: 45, items: { emberCap: 2 } }],
   ['courtyard', -14, -96, 'urn', { gear: 'robeThorn' }],
   ['astronomy', 24, -146, 'box', { gear: 'amuletEmber' }],
@@ -24,6 +24,12 @@ const CACHES = [
   ['wardenwood', 258, -222, 'box', { gear: 'wandHollow' }],
   ['deepwood', 118, 86, 'satchel', { crowns: 40, items: { emberCap: 2, frostLeaf: 1 } }],
   ['northridge', -104, 136, 'urn', { crowns: 65, items: { aetherDust: 1 } }],
+  // On Frostpeak, for whoever leaves the trail
+  ['pinecamp', -352, -262, 'satchel', { crowns: 60, items: { emberCap: 2, healPotion: 1 } }],
+  ['denhoard', -431, -303, 'box', { gear: 'amuletHearth' }],
+  ['whitefire', -403, -384, 'box', { gear: 'wandRime' }],
+  ['farice', -462, -479, 'urn', { crowns: 85, items: { frostLeaf: 2, aetherDust: 1 } }],
+  ['lastcairn', -488, -330, 'urn', { crowns: 150, items: { aetherDust: 3 } }],
   ['southcrag', 146, -104, 'satchel', { crowns: 90, items: { emberCap: 1, frostLeaf: 1, aetherDust: 1 } }],
 ];
 

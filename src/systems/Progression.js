@@ -113,6 +113,7 @@ export class Progression {
       this.mods.manaRegen *= g.manaRegen;
       this.mods.wardCost *= g.wardCost;
       this.mods.freezeBonus += g.freezeBonus;
+      this.mods.coat = g.coat;
     }
     const p = this.player;
     const newMax = 100 + this.mods.bonusHealth + this.mods.levelHealth;
