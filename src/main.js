@@ -8,6 +8,7 @@ import { EnemyManager } from './combat/Enemies.js';
 import { HollowWarden } from './combat/Boss.js';
 import { HUD } from './ui/HUD.js';
 import { NPCManager } from './world/NPCs.js';
+import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
 import { QuestSystem } from './quests/QuestSystem.js';
@@ -41,6 +42,8 @@ player.onRespawn = () => {
   spells.lockTarget = null;
   hud.banner('RETURNED TO THE GATE', 'Level, talents and gear retained');
 };
+const collectibles = new Collectibles(engine.scene, world, player, spells);
+hud.collectibles = collectibles;
 const props = new PropManager(engine.scene, world);
 spells.props = props;
 const boss = new HollowWarden(engine.scene, world, spells, enemies);
@@ -49,7 +52,7 @@ hud.boss = boss;
 const progression = new Progression(player);
 const inventory = new Inventory(player);
 const charPanel = new CharacterPanel(
-  container, progression, player, null, engine.input, inventory);
+  container, progression, player, collectibles, engine.input, inventory);
 inventory.onMessage = (msg) => hud.toast(msg);
 const equipment = new Equipment(player);
 charPanel.equipment = equipment;
@@ -73,6 +76,9 @@ const dialoguePanel = new DialoguePanel(container, dialogue, engine.input);
 hud.progression = progression;
 
 // XP flows from every source of accomplishment
+collectibles.onCollect = () => {
+  progression.addXp(25, 'shard');
+};
 progression.onLevelUp = (lvl) => {
   hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
 };
@@ -156,6 +162,7 @@ engine.addSystem({
     // LOD follows the camera, not the player — flying pulls the view far back
     npcs.viewPos = engine.camera.position;
     npcs.update(dt, elapsed, world.sky.timeOfDay, player.position);
+    collectibles.update(dt, elapsed);
     quests.update();
     charPanel.update();
 

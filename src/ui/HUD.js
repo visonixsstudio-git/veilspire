@@ -47,6 +47,9 @@ export class HUD {
           background: radial-gradient(ellipse at center, transparent 55%, rgba(180,20,20,0.55) 100%);
           transition: opacity 0.08s ease-in; }
         .slot.cooling { opacity: 0.35; }
+        #shards { position: absolute; top: 46px; right: 28px; color: #bfe6ff; font-size: 14px;
+          letter-spacing: 1.5px; text-shadow: 0 0 8px rgba(110,200,255,0.6); display: flex; gap: 7px; }
+        #shards .glyph { color: #8ae4ff; }
         #bossbar { position: absolute; left: 50%; top: 84px; transform: translateX(-50%);
           width: min(560px, 60vw); display: none; text-align: center; }
         #bossbar .bname { color: #e8dcc0; font-size: 14px; letter-spacing: 6px;
@@ -143,6 +146,7 @@ export class HUD {
       <div id="prompt"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
+      <div id="shards"><span class="glyph">◆</span><span class="count">0 / 0</span></div>
       <div id="flightbadge">✦ FLIGHT</div>
     `;
     container.appendChild(el);
@@ -164,7 +168,9 @@ export class HUD {
     this.targetState = el.querySelector('#target .tstate');
     this._targetPos = new THREE.Vector3();
     this._platePos = new THREE.Vector3();
+    this.shardCount = el.querySelector('#shards .count');
     this.flightBadge = el.querySelector('#flightbadge');
+    this.collectibles = null; // wired in main
     this.progression = null;
     this.levelBadge = el.querySelector('#levelbadge');
     this.bannerEl = el.querySelector('#banner');
@@ -271,6 +277,9 @@ export class HUD {
       this.vignette.style.opacity = Math.min(1, this._vignetteTimer * 2.5);
     } else {
       this.vignette.style.opacity = 0;
+    }
+    if (this.collectibles) {
+      this.shardCount.textContent = `${this.collectibles.collected} / ${this.collectibles.total}`;
     }
     this.updateBubbles();
 
