@@ -7,7 +7,8 @@ import { ACADEMY_QUESTS } from './academyQuests.js';
 // `giver` names hands the quest out and takes the report at the end.
 //
 // Goals, all of which must be met:
-//   kill   what: wisp | golem, count, night: only counts after dark
+//   kill   what: any kind listed in combat/kinds.js, count, night: only counts after dark
+//   clear  what: camp, count — camps of the Hollow with nobody left in them
 //   find   what: shard | cache, count — anything found before counts as well
 //   bring  item, count — handed over when the quest is finished
 //   visit  place: { name, x, z, r }, air: must be on the broom

@@ -20,7 +20,10 @@ export class Hollow {
     this.notice = notice;
     this.turnSpeed = turnSpeed;
     this.weight = weight; // how far a shove moves them; less is heavier
-    this.field = null; // the EnemyManager, set as soon as this one is made
+    // Both are set as soon as this one is made
+    this.field = null; // the EnemyManager
+    this.camp = null;  // where it lives, if it lives with others
+    this.heard = 0;    // seconds until a shout from the camp reaches it
 
     this.body = new HollowBody(kind, glow, build);
     this.group = this.body.root;
@@ -87,7 +90,10 @@ export class Hollow {
   }
 
   alert() {
-    if (this.state === 'idle' || this.state === 'returning') this.state = 'fight';
+    if (this.state !== 'idle' && this.state !== 'returning') return;
+    this.state = 'fight';
+    this.heard = 0;
+    this.camp?.rouse(this);
   }
 
   // Take a step. Water and walls stop them, as they would anyone.
@@ -197,9 +203,13 @@ export class Hollow {
   // Returns the ground covered
   _act(dt, elapsed, player, distance) {
     const fromX = this.position.x, fromZ = this.position.z;
+    if (this.heard > 0) {
+      this.heard -= dt;
+      if (this.heard <= 0) this.alert();
+    }
     if (this.state === 'idle' && distance < this.notice) this.alert();
     if (this.state === 'fight'
-      && (flatDistance(this.position, this.home) > LEASH || distance > this.notice * 2)) {
+      && (flatDistance(this.position, this.home) > LEASH || distance > this.notice * 2.4)) {
       this.state = 'returning';
       this.interrupted();
     }

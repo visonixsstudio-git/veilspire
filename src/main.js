@@ -256,6 +256,15 @@ enemies.onEnemyKilled = (enemy) => {
   quests.record('kill', enemy.kind, { hour: world.sky.timeOfDay });
 };
 
+enemies.onCampCleared = (camp) => {
+  hud.banner(camp.name.toUpperCase(), `Cleared — ${camp.purse} crowns among the roots`);
+  audio.castWhoosh(0.6, camp.position);
+  progression.addXp(camp.xp, 'camp');
+  inventory.addCrowns(camp.purse);
+  quests.record('clear', 'camp', { hour: world.sky.timeOfDay });
+  autosave.mark();
+};
+
 // Title screen. Every system read its save while it was being built, so taking
 // up a different slot means loading the page again; a note left in the session
 // skips the title on the way back in.

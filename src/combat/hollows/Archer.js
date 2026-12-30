@@ -72,13 +72,13 @@ export class HollowArcher extends Hollow {
     const step = rangeStep(distance, NEAR, FAR);
     if (this.cooldown <= 0 && distance < REACH) {
       this.cooldown = 0.5; // look again soon if something is in the way
-      if (canSee(this.world, this.bow, this._chestOf(player))) {
+      if (!canSee(this.world, this.bow, this._chestOf(player))) this.side = -this.side;
+      else if (!this.camp || this.camp.mayShoot()) {
         this.drawing = true;
         this.draw = 0;
         this.field.sound(1.9, this.position);
         return;
       }
-      this.side = -this.side;
     }
     // With a shield to stand behind, that is where it stays
     if (this.coverAlly && distance > NEAR * 0.6) {

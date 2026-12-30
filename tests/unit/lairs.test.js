@@ -31,4 +31,19 @@ describe('Lairs', () => {
     assert.equal(lairs.update(300, NEAR).length, 0);
     assert.equal(lairs.update(0.1, FAR).length, 1);
   });
+
+  it('of one camp fill together, once all of it has fallen', () => {
+    const camp = { x: 0, z: 0, cleared: false };
+    const lairs = new Lairs([['archer', 0, 0, camp], ['shield', 5, 0, camp]],
+      (kind, x, z, home) => ({ kind, home, dead: false }));
+    const [archer, shield] = lairs.lairs.map((lair) => lair.enemy);
+    archer.dead = true;
+    assert.equal(lairs.update(9999, FAR).length, 0, 'the shield still stands');
+    shield.dead = true;
+    camp.cleared = true;
+    assert.equal(lairs.update(100, FAR).length, 0);
+    const back = lairs.update(400, FAR);
+    assert.deepEqual(back.map((e) => e.kind), ['archer', 'shield']);
+    assert.ok(back.every((e) => e.home === camp));
+  });
 });

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { Camp } from './Camp.js';
+import { CAMPS } from './camps.js';
 import { Lairs } from './Lairs.js';
 import { KINDS, chestOf } from './kinds.js';
 import { insideCollider } from './sight.js';
-import { closestOnPath, ringSpot } from './tactics.js';
+import { closestOnPath } from './tactics.js';
 import { HollowArcher } from './hollows/Archer.js';
 import { Gnawling } from './hollows/Gnawling.js';
 import { HollowMender } from './hollows/Mender.js';
@@ -448,12 +450,6 @@ const MAKE = {
   gnawling: Gnawling, mender: HollowMender,
 };
 
-// Room for a whole pack around one spot
-const nest = (x, z, count) => Array.from({ length: count }, (_, i) => {
-  const spot = ringSpot({ x, z }, 3.2, i, count);
-  return ['gnawling', spot.x, spot.z];
-});
-
 const LUNGES = 2; // how many of a pack may go for the player at once
 
 // How an enemy's shot looks and what it does. Wisps throw this one, and so do
@@ -475,6 +471,7 @@ export class EnemyManager {
     this._chest = new THREE.Vector3();
     this._from = new THREE.Vector3();
 
+    this.camps = CAMPS.map((data) => new Camp(scene, world, data));
     this.lairs = new Lairs([
       // Packs at the forest edge, east and south of the path
       ['wisp', 58, 52], ['wisp', 66, 44], ['wisp', 50, 66],
@@ -482,15 +479,13 @@ export class EnemyManager {
       ['wisp', -52, 70], ['wisp', -44, 82],
       // Golems guard the deeper woods — heavier fights that reward frost
       ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
-      // The Hollow hold the eastern woods and the road to the old stones
-      ['shield', 116, -50], ['archer', 120, -60], ['archer', 127, -51],
-      ['mender', 130, -64],
-      ['shield', -138, -20], ['archer', -150, -20], ['archer', -142, -29],
-      // Gnawlings nest in the long grass, never fewer than five together
-      ...nest(18, 104, 6), ...nest(-160, 150, 7),
-    ], (kind, x, z) => {
+      ...this.camps.flatMap((camp) => camp.keepers.map(
+        ([kind, x, z]) => [kind, camp.x + x, camp.z + z, camp],
+      )),
+    ], (kind, x, z, camp) => {
       const enemy = new MAKE[kind](scene, world, x, z);
       enemy.field = this;
+      camp?.join(enemy);
       enemy.onKilled = () => this.onEnemyKilled?.(enemy);
       return enemy;
     });
@@ -610,6 +605,12 @@ export class EnemyManager {
       const e = this.enemies[i];
       e.update(dt, elapsed, this.player, fireBolt, burst, (o, r) => this.golemSlam(o, r));
       if (e.removed) this.enemies.splice(i, 1);
+    }
+    for (const camp of this.camps) {
+      camp.update(dt, elapsed);
+      if (camp.cleared || !camp.empty) continue;
+      camp.cleared = true;
+      this.onCampCleared?.(camp);
     }
 
     // Enemy bolts: move, collide with player / ward / terrain

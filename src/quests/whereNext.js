@@ -23,6 +23,9 @@ function candidates(goal, { enemies, caches, collectibles, plants }) {
       .filter((e) => !e.dead && !e.removed && e.kind === goal.what)
       .map((e) => e.position);
   }
+  if (goal.type === 'clear') {
+    return enemies.camps.filter((camp) => !camp.cleared).map((camp) => camp.position);
+  }
   if (goal.what === 'cache') return caches.caches.map((c) => c.pos);
   if (goal.what === 'shard') return collectibles.shards.map((s) => s.position);
   if (goal.type === 'bring') {
