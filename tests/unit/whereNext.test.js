@@ -48,6 +48,19 @@ describe('Where to go next', () => {
     assert.match(next.label, /0\/5/);
   });
 
+  it('points at the nearest camp that is still lived in', () => {
+    const { quests, world } = setup();
+    for (const id of ['stones', 'nightwatch']) quests.finish(id);
+    quests.accept('fires');
+    quests.track('fires');
+    world.enemies.camps = [
+      { position: { x: 10, z: 0 }, cleared: true },
+      { position: { x: 90, z: 0 }, cleared: false },
+      { position: { x: 40, z: 0 }, cleared: false },
+    ];
+    assert.equal(whereNext(quests, npcs, world, HERE).at.x, 40);
+  });
+
   it('leads back when the work is done, and stops when the story does', () => {
     const { quests, world } = setup();
     quests.accept('cull');

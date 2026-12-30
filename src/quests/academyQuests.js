@@ -119,4 +119,31 @@ export const ACADEMY_QUESTS = [
         'you. I am going to sit down and be insufferable about this.',
     },
   },
+  {
+    id: 'fires',
+    kind: 'side',
+    title: 'Put Out the Fires',
+    giver: 'hesk',
+    after: ['nightwatch'],
+    summary: 'The Hollow have stopped wandering and started settling. Hesk can see their fires ' +
+      'from the wall, and wants to see fewer of them.',
+    goals: [{ type: 'clear', what: 'camp', count: 3, text: 'Clear camps and nests of the Hollow' }],
+    reward: { crowns: 280, xp: 320, virtue: 14, items: { healPotion: 1, aetherDust: 2 } },
+    returnText: 'Tell Hesk what is left of the camps',
+    gossip: 'Hesk counted the fires from the wall last night. It did not take long.',
+    talk: {
+      ask: 'What are you counting?',
+      offer: 'Fires. There were none in spring. Things that wander I can wait out, but these ' +
+        'have put up stakes. You do not put up stakes unless you mean to stay. Three camps ' +
+        'gone would make them think again.',
+      yes: 'Three camps. Leave them to me.',
+      accepted: 'Wake one and you have woken them all, so pick your ground first. The shield ' +
+        'comes at you, the bows stay back, and the one with the staff undoes your work. You ' +
+        'choose the order. Choose well.',
+      waiting: 'I am still counting more than I would like.',
+      report: 'Three fires fewer.',
+      thanks: 'I watched the last one go out. Nineteen winters on this gate, and I have never ' +
+        'enjoyed the dark so much. This is from the whole watch, which is me.',
+    },
+  },
 ];

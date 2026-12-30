@@ -5,6 +5,7 @@ import { ITEMS } from '../../src/systems/Inventory.js';
 import { DialogueRunner } from '../../src/systems/DialogueTree.js';
 import { QuestLog } from '../../src/quests/QuestLog.js';
 import { QUESTS } from '../../src/quests/quests.js';
+import { KINDS } from '../../src/combat/kinds.js';
 import { questsFrom, villagerTree } from '../../src/quests/villagerTalk.js';
 import { MERCHANT, VILLAGERS } from '../../src/world/villagers.js';
 
@@ -80,6 +81,7 @@ describe('Quest data', () => {
       for (const goal of quest.goals) {
         assert.ok(goal.text, quest.id);
         if (goal.type === 'bring') assert.ok(ITEMS[goal.item], quest.id);
+        if (goal.type === 'kill') assert.ok(KINDS[goal.what], quest.id);
       }
       if (quest.kind !== 'side') continue;
       for (const part of ['ask', 'offer', 'yes', 'accepted', 'waiting', 'report', 'thanks']) {
