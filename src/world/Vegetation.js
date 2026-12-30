@@ -1,14 +1,20 @@
 import * as THREE from 'three';
-import { terrainHeight, WATER_LEVEL, CASTLE_PLATEAU, LAKE, distanceToPath } from './Terrain.js';
+import {
+  terrainHeight, valleyHeight, WATER_LEVEL, CASTLE_PLATEAU, LAKE, distanceToPath,
+} from './Terrain.js';
+import { frostAt, isReshaped } from './frostpeak/mountain.js';
 import { makeRng, fbm2D } from '../util/noise.js';
 import { opt } from '../util/perfFlags.js';
 
 // Instanced pines + broadleaf trees + wind-animated grass around the academy.
 
+// Frostpeak looks after its own trees and rocks
+const belongsToMountain = (x, z) => isReshaped(x, z) || frostAt(x, z, terrainHeight(x, z)) > 0.05;
+
 function canPlace(x, z) {
-  const h = terrainHeight(x, z);
+  const h = valleyHeight(x, z);
   if (h < WATER_LEVEL + 1.2 || h > 55) return false; // keep trees off mountain flanks
-  const slope = Math.abs(terrainHeight(x + 2, z) - h) + Math.abs(terrainHeight(x, z + 2) - h);
+  const slope = Math.abs(valleyHeight(x + 2, z) - h) + Math.abs(valleyHeight(x, z + 2) - h);
   if (slope > 2.2) return false;
   const dCastle = Math.hypot(x - CASTLE_PLATEAU.x, z - CASTLE_PLATEAU.z);
   if (dCastle < CASTLE_PLATEAU.radius + 12) return false;
@@ -47,7 +53,8 @@ export class Vegetation {
     const pinePositions = [];
     const leafPositions = [];
     let attempts = 0;
-    while (pinePositions.length + leafPositions.length < MAX_TREES && attempts < MAX_TREES * 12) {
+    let felled = 0; // still counted, so that no other tree moves
+    while (pinePositions.length + leafPositions.length + felled < MAX_TREES && attempts < MAX_TREES * 12) {
       attempts++;
       const x = (rng() - 0.5) * 900;
       const z = (rng() - 0.5) * 900;
@@ -60,6 +67,10 @@ export class Vegetation {
       const h = terrainHeight(x, z);
       const s = 0.7 + rng() * 0.9;
       const entry = { x, y: h - 0.15, z, s, rot: rng() * Math.PI * 2 };
+      if (belongsToMountain(x, z)) {
+        felled++;
+        continue;
+      }
       if (fbm2D(x * 0.005, z * 0.005, { octaves: 2, seed: 99 }) > 0.52) pinePositions.push(entry);
       else leafPositions.push(entry);
     }
@@ -228,7 +239,8 @@ export class Vegetation {
       const shoreBonus = Math.abs(h - WATER_LEVEL) < 3 ? 0.35 : 0;
       if (rng() > 0.1 + slope * 0.22 + shoreBonus) continue;
       const size = rng() < 0.6 ? 0 : rng() < 0.8 ? 1 : 2;
-      rockLists[size].push({ x, y: h - 0.2, z, s: 0.6 + rng() * 1.1, rot: rng() * Math.PI * 2 });
+      const rock = { x, y: h - 0.2, z, s: 0.6 + rng() * 1.1, rot: rng() * Math.PI * 2 };
+      if (!belongsToMountain(x, z)) rockLists[size].push(rock);
     }
     rockGeos.forEach((gRock, i) => buildInstanced(gRock, rockMat, rockLists[i]));
 
@@ -304,7 +316,7 @@ export class Vegetation {
     let scale = s;
     if (h < WATER_LEVEL + 0.6 || h > 70 || distanceToPath(x, z) < 2.2 ||
         Math.hypot(x - CASTLE_PLATEAU.x - 2, z - CASTLE_PLATEAU.z - 8) < 39 ||
-        this.insideBuilding(x, z) ||
+        this.insideBuilding(x, z) || frostAt(x, z, h) > 0.2 ||
         Math.abs(terrainHeight(x + 2, z) - h) + Math.abs(terrainHeight(x, z + 2) - h) > 2.0) {
       scale = 0.0001;
     }
