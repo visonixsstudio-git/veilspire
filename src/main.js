@@ -216,7 +216,8 @@ function takeStair({ to }) {
   }, () => { if (down) hud.banner('THE CATACOMBS', 'Mind the ones who are not resting'); });
 }
 
-catacombs.carvings.onRead = () => {
+catacombs.carvings.onRead = (carving) => {
+  if (carving.id === 'founders') worldState.set('foundersRead');
   progression.addXp(20, 'carving');
   autosave.mark();
 };
@@ -282,7 +283,12 @@ cairns.onLit = (cairn) => {
 const quests = new QuestLog(QUESTS, {
   worldState,
   inventory,
-  found: { shard: () => collectibles.collected, cache: () => caches.found, cairn: () => cairns.lit },
+  found: {
+    shard: () => collectibles.collected,
+    cache: () => caches.found,
+    cairn: () => cairns.lit,
+    carving: () => catacombs.carvings.found,
+  },
 });
 player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
@@ -295,7 +301,7 @@ bestiary.onLearned = (kind) => hud.toast(`You know more about the ${KINDS[kind].
 const journal = new JournalPanel(container, quests, npcs, engine.input, bestiary);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
-  caches, collectibles, plants, cavern: world.cavern, cairns,
+  caches, collectibles, plants, cavern: world.cavern, cairns, carvings: catacombs.carvings,
 });
 // Every system has read its part of the save by now, so the player can be put
 // back with the health and mana those parts add up to

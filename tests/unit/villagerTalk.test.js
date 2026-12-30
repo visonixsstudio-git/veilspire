@@ -77,6 +77,16 @@ describe('Talking to villagers', () => {
     assert.ok(!later.some((label) => label.includes('the net')));
   });
 
+  it('sends you to the founders only once the guards and the walls are dealt with', () => {
+    const { quests, talkTo } = setup();
+    const asks = () => talkTo('aldith').some((label) => label.includes('behind the gate'));
+    assert.ok(!asks());
+    quests.finish('restless');
+    assert.ok(!asks());
+    quests.finish('wallwords');
+    assert.ok(asks());
+  });
+
   it('still lets Bramwell trade', () => {
     const { talkTo, say } = setup();
     let trading = false;

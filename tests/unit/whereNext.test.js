@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { QuestLog } from '../../src/quests/QuestLog.js';
 import { QUESTS } from '../../src/quests/quests.js';
 import { whereNext } from '../../src/quests/whereNext.js';
+import { STAIR } from '../../src/world/catacombs/plan.js';
 
 const HERE = { x: 0, z: 0 };
 const professor = { fullName: 'Professor Maelis', position: { x: 5, z: -60 } };
@@ -72,6 +73,25 @@ describe('Where to go next', () => {
       { position: { x: 40, z: 0 }, cleared: false },
     ];
     assert.equal(whereNext(quests, npcs, world, HERE).at.x, 40);
+  });
+
+  it('goes by way of the stair to anything in the catacombs', () => {
+    const { quests, world } = setup();
+    world.enemies.enemies = [{ kind: 'guard', position: { x: 900, z: 12 } }];
+    quests.accept('restless');
+    assert.equal(whereNext(quests, npcs, world, HERE).at, STAIR.down);
+    assert.equal(whereNext(quests, npcs, world, { x: 890, z: 0 }).at.z, 12);
+    world.enemies.enemies = [];
+    for (let i = 0; i < 5; i++) quests.record('kill', 'guard');
+    const aldith = { fullName: 'Aldith', position: { x: -44, z: 2 } };
+    assert.equal(whereNext(quests, { person: () => aldith }, world, { x: 890, z: 0 }).at, STAIR.up);
+  });
+
+  it('points at the nearest carving nobody has read', () => {
+    const { quests, world } = setup();
+    world.carvings = { unread: [{ position: { x: 903, z: -1 } }, { position: { x: 850, z: 12 } }] };
+    quests.accept('wallwords');
+    assert.equal(whereNext(quests, npcs, world, { x: 900, z: 40 }).at.x, 903);
   });
 
   it('leads back when the work is done, and stops when the story does', () => {

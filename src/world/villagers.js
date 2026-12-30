@@ -6,6 +6,7 @@
 // quests stand. Once a topic with `sets` is heard, WorldState remembers that too.
 
 import { MOUNTAIN_FOLK } from './frostpeak/people.js';
+import { GRAVE_FOLK } from './catacombs/people.js';
 
 // Bramwell has his stall already; this is only what he has to say
 export const MERCHANT = {
@@ -128,5 +129,6 @@ export const VILLAGERS = [
       },
     ],
   },
+  ...GRAVE_FOLK,
   ...MOUNTAIN_FOLK,
 ];

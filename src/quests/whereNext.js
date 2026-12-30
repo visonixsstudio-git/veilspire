@@ -1,3 +1,5 @@
+import { towards } from '../world/catacombs/plan.js';
+
 // Where to go for the quest being followed: a line of text, and a place for the
 // map to point at when there is one.
 
@@ -16,7 +18,7 @@ function nearest(points, from) {
   return best;
 }
 
-function candidates(goal, { enemies, caches, collectibles, plants, cairns }) {
+function candidates(goal, { enemies, caches, collectibles, plants, cairns, carvings }) {
   if (goal.place) return [goal.place];
   if (goal.type === 'kill') {
     return enemies.enemies
@@ -29,13 +31,20 @@ function candidates(goal, { enemies, caches, collectibles, plants, cairns }) {
   if (goal.what === 'cache') return caches.caches.map((c) => c.pos);
   if (goal.what === 'shard') return collectibles.shards.map((s) => s.position);
   if (goal.what === 'cairn') return cairns.all.filter((c) => !c.lit).map((c) => c.position);
+  if (goal.what === 'carving') return carvings.unread.map((c) => c.position);
   if (goal.type === 'bring') {
     return plants.nodes.filter((n) => n.itemId === goal.item).map((n) => n.pos);
   }
   return [];
 }
 
+// Anything on the other side of the stair is reached by way of the stair
 export function whereNext(quests, npcs, world, from) {
+  const next = goalOf(quests, npcs, world, from);
+  return next?.at ? { ...next, at: towards(next.at, from) } : next;
+}
+
+function goalOf(quests, npcs, world, from) {
   const quest = quests.tracked ?? null;
   if (!quest) {
     // Nothing in hand: the story is wherever its next chapter is offered
