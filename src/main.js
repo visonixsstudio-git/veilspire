@@ -1,20 +1,23 @@
 import * as THREE from 'three';
+import { Engine } from './core/Engine.js';
 
 const container = document.getElementById('app');
+const engine = new Engine(container);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-container.appendChild(renderer.domElement);
+engine.scene.background = new THREE.Color(0xa8c8e8);
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.position.set(40, 80, 60);
+engine.scene.add(sun, new THREE.HemisphereLight(0xbdd7ee, 0x6b7a52, 1));
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05070d);
-const camera = new THREE.PerspectiveCamera(
-  55, window.innerWidth / window.innerHeight, 0.1, 1000);
+const cube = new THREE.Mesh(
+  new THREE.BoxGeometry(2, 2, 2),
+  new THREE.MeshStandardMaterial({ color: 0x8a7a5a }),
+);
+engine.scene.add(cube);
+engine.camera.lookAt(cube.position);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+engine.addSystem({
+  update(dt) { cube.rotation.y += dt * 0.6; },
 });
 
-renderer.setAnimationLoop(() => renderer.render(scene, camera));
+engine.start();
