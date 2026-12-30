@@ -384,6 +384,9 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
+    // Pointer lock swallows clicks on the HUD, so '?' does the same job as
+    // the button without having to leave the game first
+    if (engine.input.wasPressed('Slash')) hud.toggleHelp();
     hud.update(dt);
   },
 });
