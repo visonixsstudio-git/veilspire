@@ -17,6 +17,7 @@ import { frostAt } from './world/frostpeak/mountain.js';
 import { Warmth } from './systems/Warmth.js';
 import { ColdGauge } from './ui/ColdGauge.js';
 import { Slumber } from './ui/Slumber.js';
+import { Footprints } from './world/Footprints.js';
 import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
@@ -192,6 +193,10 @@ warmth.onStage = (stage, colder) => {
   if (stage === 'frozen') hud.banner('FREEZING', 'Light a fire, or get down off the mountain');
 };
 const slumber = new Slumber(container);
+const footprints = new Footprints(engine.scene, (x, z) => world.terrain.drawnHeight(x, z));
+player.onStep = (surface) => {
+  if (surface === 'snow') footprints.add(player.position, player.facing);
+};
 
 // A bed for the night. Whoever is still being chased is not going to sleep.
 const MORNING = 7;
@@ -549,6 +554,7 @@ engine.addSystem({
       sheltered: weather.indoors,
     });
     coldGauge.update();
+    footprints.update(dt, weather.squall * weather.frost);
     karma.update(dt);
     world.update(dt, elapsed, weather, player.position);
     npcs.weatherState = weather.state;

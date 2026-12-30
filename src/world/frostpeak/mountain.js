@@ -6,16 +6,16 @@
 // The way up, as [x, z, height]
 export const TRAIL = [
   [-258, -196, 13], [-310, -214, 14], [-356, -232, 24], [-392, -262, 40], [-386, -306, 54],
-  [-358, -346, 69], [-376, -404, 82], [-426, -420, 101], [-472, -402, 118], [-442, -370, 134],
+  [-358, -346, 69], [-376, -404, 82], [-426, -420, 101], [-472, -402, 120], [-442, -370, 137],
   [-468, -346, 149],
 ];
 
 // Level ground
 export const SHELVES = {
   den: { x: -420, z: -296, r: 13, y: 70 },
-  highrest: { x: -338, z: -372, r: 25, y: 70 },
+  highrest: { x: -338, z: -372, r: 22, y: 70 },
   tarn: { x: -448, z: -450, r: 27, y: 104 },
-  summit: { x: -480, z: -338, r: 17, y: 151 },
+  summit: { x: -480, z: -338, r: 17, y: 150 },
 };
 
 export const HIGHREST = SHELVES.highrest;
@@ -56,21 +56,23 @@ export function distanceToTrail(x, z) {
 }
 
 // How strongly the ground is held level here, and at what height. Where two
-// levels meet, the nearer one has more to say, so there is never a step.
+// levels meet, the nearer one has more to say, so there is never a step. A
+// shelf is not argued with, or a trail along its edge would tilt it.
 function levelling(x, z) {
   let hold = 0, sum = 0, weight = 0;
-  const add = (w, y) => {
+  const add = (w, y, say = 1) => {
     if (w <= 0) return;
     hold = Math.max(hold, w);
-    sum += w * w * y;
-    weight += w * w;
+    sum += w * w * say * y;
+    weight += w * w * say;
   };
-  for (let i = 0; i < TRAIL.length - 1; i++) {
-    const { d, y } = toStretch(i, x, z);
-    add(1 - smoothstep(d, TRAIL_HALF, TRAIL_HALF + TRAIL_EASE), y);
-  }
   for (const s of Object.values(SHELVES)) {
     add(1 - smoothstep(Math.hypot(x - s.x, z - s.z), s.r, s.r + SHELF_EASE), s.y);
+  }
+  const left = 1 - hold;
+  for (let i = 0; left > 0 && i < TRAIL.length - 1; i++) {
+    const { d, y } = toStretch(i, x, z);
+    add(1 - smoothstep(d, TRAIL_HALF, TRAIL_HALF + TRAIL_EASE), y, Math.sqrt(left));
   }
   return { hold, y: weight ? sum / weight : 0 };
 }

@@ -260,7 +260,7 @@ export class Highrest {
       add(new THREE.CylinderGeometry(0.07, 0.08, 2.5, 6), DARK, [s * 1.6, 1.2, 0.9]);
       add(new THREE.CylinderGeometry(0.05, 0.06, 3.5, 6), DARK, [s * 1.6, 1.15, -0.4], [0.82, 0, 0]);
     }
-    add(new THREE.PlaneGeometry(3.6, 3.6), HIDE, [0, 1.25, -0.45], [-0.76, 0, 0]);
+    add(new THREE.PlaneGeometry(3.6, 3.5).rotateY(Math.PI), HIDE, [0, 1.22, -0.35], [0.82, 0, 0]);
     add(new THREE.BoxGeometry(2, 0.3, 0.9), HIDE, [-0.4, 0.15, -0.5]);
     add(new THREE.BoxGeometry(0.7, 0.45, 0.5), PLANK, [1.1, 0.22, 0]);
     add(new THREE.CylinderGeometry(0.02, 0.035, 2.8, 5), LOG, [2.1, 0.9, 1.1], [0.9, 0, -0.2]);

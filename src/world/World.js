@@ -87,6 +87,14 @@ export class World {
     return base;
   }
 
+  // What is underfoot, for boots and for keeping your balance
+  surfaceAt(pos) {
+    const surface = this.frostpeak.surfaceAt(pos);
+    if (surface) return surface;
+    return this.snowLying && !this._interior && pos.y - terrainHeight(pos.x, pos.z) < 0.3
+      ? 'snow' : 'ground';
+  }
+
   get waterLevel() { return WATER_LEVEL; }
 
   collidersNear(x, z, radius = 2) {
@@ -161,6 +169,7 @@ export class World {
     this.frostpeak.update(dt, elapsed, playerPos, weather);
     if (weather) {
       this.terrain.setWetness(weather.wetness);
+      this.snowLying = weather.snowCover > 0.6;
       this.terrain.setSnow(weather.snowCover);
       this.vegetation.setSnow(weather.snowCover);
     }

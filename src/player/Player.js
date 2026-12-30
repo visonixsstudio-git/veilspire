@@ -19,6 +19,8 @@ const GRAVITY = 24;
 const DODGE_SPEED = 12.5;
 const DODGE_TIME = 0.48;
 const COYOTE = 0.12;
+// How much of your footing is left on ice, pushing off and trying to stop
+const ICE_PUSH = 0.18, ICE_STOP = 0.05;
 
 export const PLAYER_START = Object.freeze({
   x: 21,
@@ -177,6 +179,10 @@ export class Player {
       this.swimming = false;
     }
 
+    // Only feet on the ground are any the worse for ice
+    this.surface = this.grounded ? this.world.surfaceAt?.(this.position) : null;
+    const grip = this.surface !== 'ice' ? 1 : hasInput ? ICE_PUSH : ICE_STOP;
+
     const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
     const m = this.mods;
     const targetSpeed = hasInput
@@ -202,7 +208,7 @@ export class Player {
       // Smooth horizontal acceleration
       const vx = this._moveDir.x * targetSpeed;
       const vz = this._moveDir.z * targetSpeed;
-      const t = 1 - Math.exp(-ACCEL * dt / Math.max(targetSpeed, WALK_SPEED));
+      const t = 1 - Math.exp(-ACCEL * grip * dt / Math.max(targetSpeed, WALK_SPEED));
       this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, vx, t);
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, t);
 
@@ -284,7 +290,8 @@ export class Player {
     if (this.grounded && !this.swimming && hSpeed > 1.5) {
       const stridePhase = Math.sin(this.model._phase);
       if (this._lastStride !== undefined && Math.sign(stridePhase) !== Math.sign(this._lastStride)) {
-        this.audio?.footstep(this.position);
+        this.audio?.footstep(this.position, this.surface);
+        this.onStep?.(this.surface);
       }
       this._lastStride = stridePhase;
     }

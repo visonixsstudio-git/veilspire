@@ -174,7 +174,7 @@ float tNoise(vec2 p) {
 
   // The ground as it is drawn: flat triangles between samples a few metres
   // apart, which on a slope is not quite what terrainHeight says
-  _drawnHeight(x, z) {
+  drawnHeight(x, z) {
     const cell = SIZE / SEGMENTS;
     const gx = (x + SIZE / 2) / cell, gz = (z + SIZE / 2) / cell;
     const ix = Math.floor(gx), iz = Math.floor(gz);
@@ -208,7 +208,7 @@ float tNoise(vec2 p) {
       [-1, -0.55, 0.55, 1].forEach((side, column) => {
         const off = side * (1.7 + wear);
         const x = at.x - along.z * off, z = at.z + along.x * off;
-        const y = this._drawnHeight(x, z);
+        const y = this.drawnHeight(x, z);
         positions.push(x, y + 0.06, z);
         const { r, g, b } = colorAt(x, z, y, tint);
         colors.push(r, g, b, Math.abs(side) === 1 ? 0 : 0.85);
