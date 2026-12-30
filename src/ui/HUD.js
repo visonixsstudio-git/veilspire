@@ -245,6 +245,8 @@ export class HUD {
     this.bannerEl = el.querySelector('#banner');
     this.bannerTitle = el.querySelector('#banner .btitle');
     this.bannerSub = el.querySelector('#banner .bsub');
+    this._banners = [];
+    this._bannerTimer = 0;
     this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
     this.promptEl = el.querySelector('#prompt');
@@ -310,12 +312,25 @@ export class HUD {
     this.helpBtn.classList.toggle('on', this._helpOpen);
   }
 
+  // One at a time: finishing a quest often brings a new level with it, and
+  // neither should wipe the other off the screen
   banner(title, sub = '') {
+    this._banners.push([title, sub]);
+    if (this._banners.length > 4) this._banners.shift();
+    if (!this._bannerTimer) this._nextBanner();
+  }
+
+  _nextBanner() {
+    this._bannerTimer = 0;
+    if (!this._banners.length) return;
+    const [title, sub] = this._banners.shift();
     this.bannerTitle.textContent = title;
     this.bannerSub.textContent = sub;
     this.bannerEl.style.opacity = '1';
-    clearTimeout(this._bannerTimer);
-    this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
+    this._bannerTimer = setTimeout(() => {
+      this.bannerEl.style.opacity = '0';
+      this._bannerTimer = setTimeout(() => this._nextBanner(), 550);
+    }, 2600);
   }
 
   showSaved() {

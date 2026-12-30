@@ -180,6 +180,7 @@ const quests = new QuestLog(QUESTS, {
 player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
 const tracker = new QuestTracker(container, quests);
+npcs.quests = quests; // so students can talk about what you have done
 const questMarks = new QuestMarks(engine.scene, npcs, quests);
 const journal = new JournalPanel(container, quests, npcs, engine.input);
 const minimap = new Minimap(container, {
@@ -197,7 +198,20 @@ window.addEventListener('pagehide', () => autosave.save());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) autosave.save();
 });
-quests.onFinished = ({ reward }) => {
+quests.onAccepted = (quest) => {
+  hud.banner(quest.title.toUpperCase(), quest.kind === 'main' ? 'A new chapter' : 'A new side quest');
+  audio.castWhoosh(1.3);
+};
+quests.onProgress = (quest, { text, have, need }) => {
+  hud.toast(need > 1 ? `${text}  ${have} / ${need}` : `✓ ${text}`);
+};
+quests.onReady = (quest) => {
+  hud.toast(quest.returnText);
+  audio.castWhoosh(1.7);
+};
+quests.onFinished = (quest) => {
+  const { reward } = quest;
+  hud.banner('QUEST COMPLETE', quest.title);
   if (reward.mana) {
     player.maxMana += reward.mana;
     player.mana = player.maxMana;
@@ -229,8 +243,6 @@ world.settlements.onSolved = () => {
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
-  quests.record('kill', enemy?.isBoss ? 'boss' : enemy?.isGolem ? 'golem' : 'wisp',
-    { hour: world.sky.timeOfDay });
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
   karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
   worldState.recordKill();
@@ -238,6 +250,9 @@ enemies.onEnemyKilled = (enemy) => {
   if (enemy?.isGolem) inventory.add('aetherDust', 1);
   else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
   inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
+  // Last, so that quest progress is the message left on screen
+  quests.record('kill', enemy?.isBoss ? 'boss' : enemy?.isGolem ? 'golem' : 'wisp',
+    { hour: world.sky.timeOfDay });
 };
 
 // Title screen. Every system read its save while it was being built, so taking

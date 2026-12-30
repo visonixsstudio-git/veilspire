@@ -94,6 +94,30 @@ describe('Quest log', () => {
     assert.equal(log.status('flight'), 'ready');
   });
 
+  it('tells about each step, then that it is ready', () => {
+    const { log } = setup();
+    const heard = [];
+    log.onProgress = (quest, goal) => heard.push(`${quest.id} ${goal.have}`);
+    log.onReady = (quest) => heard.push(`${quest.id} ready`);
+    log.accept('hunt');
+    log.record('kill', 'wisp');
+    log.update(1, playerAt(0));
+    log.record('kill', 'wisp');
+    log.update(1, playerAt(0));
+    assert.deepEqual(heard, ['hunt 1', 'hunt ready']);
+  });
+
+  it('counts what was found before anyone asked', () => {
+    const caches = [{
+      id: 'boxes', title: 'Boxes', goals: [{ type: 'find', what: 'cache', count: 3 }], reward: {},
+    }];
+    const log = new QuestLog(caches, {
+      worldState: { flags: {}, has: () => false }, inventory: {}, found: { cache: () => 4 },
+    });
+    log.accept('boxes');
+    assert.equal(log.status('boxes'), 'ready');
+  });
+
   it('pays out once', () => {
     const { log } = setup();
     let paid = 0;

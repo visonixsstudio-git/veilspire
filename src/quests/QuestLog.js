@@ -20,13 +20,17 @@ export class QuestLog {
     this.entries = {};      // id -> { status: 'active' | 'done', progress: [n, …] }
     this.trackedId = null;
     this.onAccepted = null; // (quest)
-    this.onProgress = null; // (quest, goal, have)
+    this.onProgress = null; // (quest, { text, have, need, met }), until it is ready
     this.onReady = null;    // (quest)
     this.onFinished = null; // (quest)
     this._ready = new Set();
+    this._lastSeen = new Map(); // quest id -> how far each goal had come
     this._timer = 0;
     this._load();
-    for (const q of this.active) if (this._allMet(q)) this._ready.add(q.id);
+    for (const q of this.active) {
+      this._lastSeen.set(q.id, this._standing(q));
+      if (this._allMet(q)) this._ready.add(q.id);
+    }
   }
 
   // locked -> available -> active -> ready (go and report) -> done
@@ -64,9 +68,10 @@ export class QuestLog {
     const quest = this.byId.get(id);
     this.entries[id] = { status: 'active', progress: quest.goals.map(() => 0) };
     this.trackedId = id; // the newest promise is the one on your mind
+    this._lastSeen.set(id, this._standing(quest));
     this._save();
     this.onAccepted?.(quest);
-    this._checkReady(quest);
+    this._look(quest);
     return true;
   }
 
@@ -118,7 +123,7 @@ export class QuestLog {
           this._advance(quest, goal, i);
         }
       });
-      this._checkReady(quest);
+      this._look(quest);
     }
   }
 
@@ -144,7 +149,19 @@ export class QuestLog {
     if (progress[i] >= (goal.count ?? 1)) return;
     progress[i]++;
     this._save();
-    this.onProgress?.(quest, goal, progress[i]);
+    this._look(quest);
+  }
+
+  _standing(quest) { return this.goals(quest.id).map((g) => g.have); }
+
+  // Whatever moved a goal along, this is where it gets noticed
+  _look(quest) {
+    const before = this._lastSeen.get(quest.id);
+    const goals = this.goals(quest.id);
+    this._lastSeen.set(quest.id, goals.map((g) => g.have));
+    if (!this._allMet(quest)) {
+      goals.forEach((g, i) => { if (g.have > before[i]) this.onProgress?.(quest, g); });
+    }
     this._checkReady(quest);
   }
 

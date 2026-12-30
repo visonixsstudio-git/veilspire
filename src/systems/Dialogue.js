@@ -51,7 +51,7 @@ const CONVERSATION = {
     'And you brought it down. I am not sure whether to thank you or be frightened.',
 };
 
-export function pickGreeting(worldState, hour, weatherState, rng = Math.random) {
+export function pickGreeting(worldState, hour, weatherState, rng = Math.random, gossip = []) {
   const pools = [];
   // Weather is the most immediate thing to remark on
   if (BY_WEATHER[weatherState]) pools.push(...BY_WEATHER[weatherState]);
@@ -60,6 +60,7 @@ export function pickGreeting(worldState, hour, weatherState, rng = Math.random) 
   pools.push(...GREETING[worldState.standing]);
   // Deeds get double weight so the world feels like it is watching
   pools.push(...GREETING[worldState.standing]);
+  pools.push(...gossip);
   return pools[Math.floor(rng() * pools.length)];
 }
 

@@ -15,6 +15,7 @@ export const ACADEMY_QUESTS = [
     goals: [{ type: 'kill', what: 'golem', count: 2, text: 'Bring down stone golems' }],
     reward: { crowns: 150, xp: 160, virtue: 8 },
     returnText: 'Report to Hesk at the gate',
+    gossip: 'The golems are gravel. We are using some of it on the path.',
     talk: {
       ask: 'Any trouble from the stone ones?',
       offer: 'Two of them close enough to count the cracks in. One I would leave to its own ' +
@@ -41,6 +42,7 @@ export const ACADEMY_QUESTS = [
     }],
     reward: { crowns: 170, xp: 190, virtue: 10 },
     returnText: 'Relieve Hesk at the gate',
+    gossip: 'Hesk slept a whole night. Nobody knew what to do.',
     talk: {
       ask: 'What comes to the gate after dark?',
       offer: 'Wisps. By day they skulk. By night they come right up and look at me. Four ' +
@@ -64,6 +66,7 @@ export const ACADEMY_QUESTS = [
     goals: [{ type: 'find', what: 'shard', count: 5, text: 'Find aether shards' }],
     reward: { crowns: 100, xp: 150, virtue: 5, mana: 10 },
     returnText: 'Take word of the shards to Tobin',
+    gossip: 'Have you seen Tobin’s new lamps? They hum.',
     talk: {
       ask: 'Why all the empty lamps?',
       offer: 'Because I am a genius with no aether. Five shards would light this whole ' +
@@ -102,6 +105,7 @@ export const ACADEMY_QUESTS = [
     ],
     reward: { crowns: 130, xp: 200, virtue: 6, items: { manaPotion: 1, aetherDust: 2 } },
     returnText: 'Tell Tobin how his lamps look from above',
+    gossip: 'Tobin says you can see his lamps from the sky. He says it often.',
     talk: {
       ask: 'Are the lamps lit now?',
       offer: 'Every one! But are they any good? From here I can see six and a wall. Someone ' +

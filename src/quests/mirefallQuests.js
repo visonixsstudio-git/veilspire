@@ -18,6 +18,7 @@ export const MIREFALL_QUESTS = [
     goals: [{ type: 'bring', item: 'emberCap', count: 3, text: 'Gather Ember Caps' }],
     reward: { crowns: 95, xp: 70, virtue: 5, items: { healPotion: 1 } },
     returnText: 'Bring the Ember Caps to Bramwell',
+    gossip: 'Bramwell has feeling in his fingers again. His prices have noticed.',
     talk: {
       ask: 'You look cold.',
       offer: 'Cold? I sold a man his own gloves this morning because I could not feel which ' +
@@ -42,6 +43,7 @@ export const MIREFALL_QUESTS = [
     goals: [{ type: 'find', what: 'cache', count: 3, text: 'Open hidden caches' }],
     reward: { crowns: 180, xp: 120, virtue: 6 },
     returnText: 'Tell Bramwell what became of his goods',
+    gossip: 'Someone found the lost caches. The carriers are pretending they are pleased.',
     talk: {
       ask: 'Business still slow?',
       offer: 'Slow? Half my stock is sitting in boxes out in the wild, because three grown ' +
@@ -66,6 +68,7 @@ export const MIREFALL_QUESTS = [
     goals: [{ type: 'bring', item: 'frostLeaf', count: 4, text: 'Gather Frost Leaves' }],
     reward: { crowns: 60, xp: 110, virtue: 12, items: { manaPotion: 2 } },
     returnText: 'Bring the Frost Leaves to Orla',
+    gossip: 'The fever in Mirefall broke. That was you, wasn’t it?',
     talk: {
       ask: 'You look worried.',
       offer: 'Two children with fever, and one old man who says he is fine, which is how I ' +
@@ -102,6 +105,7 @@ export const MIREFALL_QUESTS = [
     ],
     reward: { crowns: 110, xp: 160, virtue: 8, items: { aetherDust: 1 } },
     returnText: 'Tell Old Fenn what you saw',
+    gossip: 'Old Fenn was telling everyone about the far shore. As if he had just been.',
     talk: {
       ask: 'You keep looking across the water.',
       offer: 'I walked all of it once. The far shore, the shining cave, the stones out west. ' +

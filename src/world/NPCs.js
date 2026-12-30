@@ -525,7 +525,8 @@ export class NPCManager {
     const inUse = new Set(this.npcs.filter((n) => n.bubble).map((n) => n.bubble.text));
     let line = null;
     for (let i = 0; i < 6; i++) {
-      const candidate = pickGreeting(this.worldState, hour, this.weatherState, speaker.rng);
+      const candidate = pickGreeting(
+        this.worldState, hour, this.weatherState, speaker.rng, this._gossip());
       if (!inUse.has(candidate) && candidate !== this._lastLine) { line = candidate; break; }
       line = candidate;
     }
@@ -533,6 +534,11 @@ export class NPCManager {
     this._lastLine = line;
     speaker.chatCooldown = 22 + speaker.rng() * 20;
     this._greetGap = 3.5 + speaker.rng() * 3;
+  }
+
+  // What people are saying about the quests you have finished
+  _gossip() {
+    return (this.quests?.finished ?? []).map((q) => q.gossip).filter(Boolean);
   }
 
   // Nearest student within talking range, for the F prompt
