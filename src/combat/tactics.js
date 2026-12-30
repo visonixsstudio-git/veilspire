@@ -38,6 +38,24 @@ export function ringSpot(centre, radius, index, count, turn = 0) {
   return { x: centre.x + Math.cos(angle) * radius, z: centre.z + Math.sin(angle) * radius };
 }
 
+// Whoever is worst off among a mender's friends. The Warden is past helping, and
+// menders do not mend each other or a fight would never end.
+export function pickPatient(mender, enemies, reach) {
+  let patient = null;
+  let worst = 0.96; // a scratch is not worth getting up for
+  for (const e of enemies) {
+    if (e.dead || e.isBoss || e.kind === mender.kind) continue;
+    if (flatDistance(e.position, mender.position) > reach) continue;
+    // Stay with whoever is being mended unless someone else is clearly worse
+    const health = e.hp / e.maxHp - (e === mender.patient ? 0.15 : 0);
+    if (health < worst) {
+      worst = health;
+      patient = e;
+    }
+  }
+  return patient && patient.hp < patient.maxHp ? patient : null;
+}
+
 // Where to aim so that a shot meets a moving target. Leading by all of it would
 // be unfair, so `skill` says how much of the way there the archer gets.
 export function leadTarget(from, target, velocity, speed, skill = 1) {

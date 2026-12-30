@@ -5,6 +5,7 @@ import { insideCollider } from './sight.js';
 import { closestOnPath, ringSpot } from './tactics.js';
 import { HollowArcher } from './hollows/Archer.js';
 import { Gnawling } from './hollows/Gnawling.js';
+import { HollowMender } from './hollows/Mender.js';
 import { ShieldBearer } from './hollows/ShieldBearer.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
@@ -444,7 +445,7 @@ export class StoneGolem {
 
 const MAKE = {
   wisp: WispFiend, golem: StoneGolem, archer: HollowArcher, shield: ShieldBearer,
-  gnawling: Gnawling,
+  gnawling: Gnawling, mender: HollowMender,
 };
 
 // Room for a whole pack around one spot
@@ -483,6 +484,7 @@ export class EnemyManager {
       ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
       // The Hollow hold the eastern woods and the road to the old stones
       ['shield', 116, -50], ['archer', 120, -60], ['archer', 127, -51],
+      ['mender', 130, -64],
       ['shield', -138, -20], ['archer', -150, -20], ['archer', -142, -29],
       // Gnawlings nest in the long grass, never fewer than five together
       ...nest(18, 104, 6), ...nest(-160, 150, 7),

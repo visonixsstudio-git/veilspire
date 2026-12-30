@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  behind, closestOnPath, isFacing, leadTarget, rangeStep, ringSpot, turnToward, yawTo,
+  behind, closestOnPath, isFacing, leadTarget, pickPatient, rangeStep, ringSpot, turnToward, yawTo,
 } from '../../src/combat/tactics.js';
 import { canSee, insideCollider } from '../../src/combat/sight.js';
 
@@ -40,6 +40,19 @@ describe('tactics', () => {
     near(spots.reduce((sum, s) => sum + s.z, 0) / 4, 1);
     for (const s of spots) near(Math.hypot(s.x - 1, s.z - 1), 4);
     near(Math.hypot(spots[0].x - spots[1].x, spots[0].z - spots[1].z), 4 * Math.SQRT2);
+  });
+
+  it('mends whoever is worst off, and sees it through', () => {
+    const at = (x, hp, more) => ({ kind: 'archer', position: { x, z: 0 }, hp, maxHp: 100, ...more });
+    const mender = { kind: 'mender', position: { x: 0, z: 0 } };
+    const scratched = at(1, 98), hurt = at(2, 60), worse = at(3, 50);
+    const others = [
+      at(4, 0, { dead: true }), at(5, 10, { isBoss: true }), at(50, 5), at(6, 5, { kind: 'mender' }),
+    ];
+    assert.equal(pickPatient(mender, [scratched, ...others], 17), null);
+    assert.equal(pickPatient(mender, [scratched, hurt, worse, ...others], 17), worse);
+    assert.equal(pickPatient({ ...mender, patient: hurt }, [hurt, worse], 17), hurt);
+    assert.equal(pickPatient({ ...mender, patient: hurt }, [at(1, 100), at(3, 20)], 17).hp, 20);
   });
 
   it('aims ahead of someone who is running', () => {

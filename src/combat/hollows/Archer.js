@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Hollow } from './Hollow.js';
+import { Beam } from './Beam.js';
 import { BARK, GLOW, LEAF, PALE, part, upright } from './HollowBody.js';
 import { canSee } from '../sight.js';
 import { behind, flatDistance, leadTarget, rangeStep } from '../tactics.js';
@@ -13,13 +14,6 @@ const NEAR = 13, FAR = 28, REACH = 36;
 const DRAW = 1.35;
 const HOLD = 0.4;       // of the draw, how long the aim no longer follows
 const ARROW_SPEED = 44;
-
-const LINE_GEO = new THREE.CylinderGeometry(0.018, 0.018, 1, 5, 1, true)
-  .translate(0, 0.5, 0).rotateX(Math.PI / 2);
-const LINE_MAT = new THREE.MeshBasicMaterial({
-  color: AMBER, transparent: true, opacity: 0, depthWrite: false,
-  blending: THREE.AdditiveBlending, toneMapped: false,
-});
 
 export const ARROW = {
   geometry: new THREE.ConeGeometry(0.05, 0.95, 5).rotateX(Math.PI / 2),
@@ -51,22 +45,17 @@ export class HollowArcher extends Hollow {
     this.side = Math.random() < 0.5 ? -1 : 1;
     this.aim = new THREE.Vector3();
     this.bow = new THREE.Vector3();
-    this.line = new THREE.Mesh(LINE_GEO, LINE_MAT.clone());
-    this.line.visible = false;
-    scene.add(this.line);
+    this.line = new Beam(scene, AMBER);
   }
 
   interrupted() {
     if (!this.drawing) return;
     this.drawing = false;
-    this.line.visible = false;
+    this.line.hide();
     this.cooldown = Math.max(this.cooldown, 1.2);
   }
 
-  leave() {
-    this.scene.remove(this.line);
-    this.line.material.dispose();
-  }
+  leave() { this.line.dispose(); }
 
   think(dt, _elapsed, player, distance) {
     this.cooldown -= dt;
@@ -118,12 +107,8 @@ export class HollowArcher extends Hollow {
     }
     this.turnTo(this.aim, dt);
 
-    const { line } = this;
-    line.visible = true;
-    line.position.copy(this.bow);
-    line.lookAt(this.aim);
-    line.scale.set(held ? 2 : 1, held ? 2 : 1, this.bow.distanceTo(this.aim));
-    line.material.opacity = held ? 0.85 : 0.12 + 0.3 * (this.draw / DRAW);
+    if (held) this.line.show(this.bow, this.aim, 0.85, 2);
+    else this.line.show(this.bow, this.aim, 0.12 + 0.3 * (this.draw / DRAW));
 
     if (this.draw < DRAW) return;
     this.interrupted();
