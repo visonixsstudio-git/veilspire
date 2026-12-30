@@ -6,7 +6,7 @@ export function insideCollider(world, p, margin = 0.15) {
   for (const c of world.collidersNear(p.x, p.z, 1)) {
     if (c.type === 'cylinder') {
       if (p.y < c.topY && Math.hypot(p.x - c.x, p.z - c.z) < c.r + margin) return true;
-    } else if (c.box.distanceToPoint(p) < margin) return true;
+    } else if (c.box.distanceToPoint(p) <= margin) return true;
   }
   return false;
 }
