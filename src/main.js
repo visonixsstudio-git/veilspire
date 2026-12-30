@@ -48,7 +48,8 @@ import { Bestiary } from './systems/Bestiary.js';
 import { LightPool, LIT } from './core/LightPool.js';
 import { labelKeys } from './ui/KeysPanel.js';
 import { prefersTouchLayout } from './util/deviceProfile.js';
-import { Minimap, LANDMARKS } from './ui/Minimap.js';
+import { Minimap } from './ui/Minimap.js';
+import { LANDMARKS } from './ui/mapSheets.js';
 import { Plants } from './world/Plants.js';
 
 // Recording a trailer scene must neither load a save nor write one
