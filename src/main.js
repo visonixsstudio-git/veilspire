@@ -49,6 +49,16 @@ npcs.karma = karma;
 hud.karma = karma;
 spells.karma = karma;
 spells.bystanders = npcs;
+// The two exclusive spells announce themselves, since which one you have is
+// the consequence of how the whole run has been played
+spells.onOathlight = (purity) => {
+  hud.banner('OATHLIGHT', purity > 0.99
+    ? 'Unclouded — the light answers in full'
+    : 'The light answers, dimmed by what you have done');
+};
+spells.onBloodtithe = (sin, drained) => {
+  hud.toast(drained > 0 ? 'The tithe is paid' : 'Nothing near enough to take');
+};
 for (const n of npcs.npcs) {
   n.combat = enemies;
   n.onHarmed = (npc, dmg, wasCalm) => {

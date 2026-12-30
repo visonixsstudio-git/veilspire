@@ -7,6 +7,7 @@ import * as THREE from 'three';
 const BOLT_SPEED = 42;
 const BOLT_LIFE = 2.2;
 const MAX_PARTICLES = 600;
+const OATH_COST = 35; // virtue spent per Oathlight
 
 export class SpellSystem {
   constructor(scene, world, player, camera, input) {
@@ -33,6 +34,12 @@ export class SpellSystem {
     this.pushCooldown = 0;
     this.emberCooldown = 0;
     this.frostCooldown = 0;
+    // The two karma spells (see castOathlight / castBloodtithe)
+    this.karma = null;   // wired in main
+    this.oathCooldown = 0;
+    this.tetheCooldown = 0;
+    this.blessing = 0;   // Oathlight afterglow: stronger bolts, free wards
+    this.blessPower = 0;
     this.lockTarget = null;
     this.decals = [];
 
@@ -189,6 +196,105 @@ export class SpellSystem {
       }
     }
     this.world.classroom?.hitDummies(origin, 14, false);
+    return true;
+  }
+
+  // ---- The two karma spells. You can only ever really have one. ----
+  //
+  // Oathlight is gated on `purity`, which is 1.0 only for a run that has never
+  // hurt a bystander — so it is at its strongest for a player who took the
+  // clean road the whole way, and permanently weaker for anyone who did not,
+  // even after atoning. Bloodtithe is the opposite bargain: it only exists
+  // once you have done real harm, it scales with how much, and it feeds itself
+  // by hurting whoever is standing nearby.
+
+  // Bolt damage multiplier from the Oathlight afterglow
+  get blessMult() { return this.blessing > 0 ? 1 + 0.5 * this.blessPower : 1; }
+
+  get oathlightReady() {
+    const k = this.karma;
+    return !!k && !k.outlawed && k.purity > 0.55 && k.virtue >= OATH_COST;
+  }
+
+  get bloodtitheReady() {
+    const k = this.karma;
+    return !!k && k.sin01 >= 0.33;
+  }
+
+  // Radiant nova: heals, buffs, and burns fiends — and cannot touch a person.
+  castOathlight() {
+    if (!this.oathlightReady || this.oathCooldown > 0) return false;
+    if (!this.player.spendMana(30)) return false;
+    if (!this.karma.spendVirtue(OATH_COST)) return false;
+    const purity = this.karma.purity;
+    this.oathCooldown = 16;
+    this.player.model.triggerCast();
+    this.onShake?.(0.4);
+    this.audio?.castWhoosh(0.3, this.player.position);
+    this.audio?.impact(1.2, this.player.position);
+
+    const origin = this.player.position.clone();
+    origin.y += 0.9;
+    const radius = 14 + 10 * purity;
+    for (let ring = 0; ring < 3; ring++) {
+      this.spawnBurst(origin, 54, 5 + ring * 5, ring % 2 ? 0xfff0c0 : 0xbfe8ff, 1.5);
+    }
+    const flare = new THREE.PointLight(0xffe9b0, 70, radius * 2, 2);
+    flare.position.copy(origin);
+    this.scene.add(flare);
+    this._ultFlare = flare;
+    this.ultActive = Math.max(this.ultActive, 1.4);
+
+    // Only fiends: the light will not answer to being pointed at a person
+    for (const e of this.enemies?.queryHits(origin, radius) ?? []) {
+      const dir = e.position.clone().sub(origin).normalize();
+      e.takeHit(150 + 110 * purity, dir, 12);
+      e.staggerTimer = Math.max(e.staggerTimer ?? 0, 1.0);
+    }
+    this.player.health = Math.min(this.player.maxHealth,
+      this.player.health + 30 + 25 * purity);
+    this.player.mana = Math.min(this.player.maxMana, this.player.mana + 40 * purity);
+    this.blessing = 12; // sharper bolts and free wards while it lasts
+    this.blessPower = purity;
+    this.onOathlight?.(purity);
+    return true;
+  }
+
+  // Life drain: hits everything in reach, bystanders included, and gives back
+  // a share of it. Using it on people is how it gets stronger.
+  castBloodtithe() {
+    if (!this.bloodtitheReady || this.tetheCooldown > 0) return false;
+    if (!this.player.spendMana(25)) return false;
+    const sin = this.karma.sin01;
+    this.tetheCooldown = 11;
+    this.player.model.triggerCast();
+    this.onShake?.(0.45);
+    this.audio?.impact(1.4, this.player.position);
+
+    const origin = this.player.position.clone();
+    origin.y += 0.7;
+    const radius = 11 + 5 * sin;
+    this.addScorch(origin, radius * 0.4);
+    for (let ring = 0; ring < 3; ring++) {
+      this.spawnBurst(origin, 46, 4 + ring * 4, ring % 2 ? 0x8a1030 : 0x3a0a24, 1.4);
+    }
+    const flare = new THREE.PointLight(0xff2a4a, 55, radius * 2, 2);
+    flare.position.copy(origin);
+    this.scene.add(flare);
+    this._ultFlare = flare;
+    this.ultActive = Math.max(this.ultActive, 1.2);
+
+    let drained = 0;
+    for (const e of this._hits(origin, radius)) {
+      const dir = e.position.clone().sub(origin).normalize();
+      const dmg = 70 + 150 * sin;
+      e.takeHit(dmg, dir, 6);
+      e.applyBurn?.(2.0);
+      drained += dmg;
+    }
+    this.player.health = Math.min(this.player.maxHealth,
+      this.player.health + Math.min(70, drained * 0.45));
+    this.onBloodtithe?.(sin, drained);
     return true;
   }
 
@@ -438,7 +544,10 @@ export class SpellSystem {
     // Stamp the moment the ward goes up so we can judge a parry
     if (want && !this.wardActive) this.wardRaisedAt = this._clock ?? 0;
     if (want) {
-      this.player.mana = Math.max(0, this.player.mana - dt * 14 * (this.player.mods?.wardCost ?? 1));
+      // Oathlight's afterglow holds the ward up for nothing
+      if (this.blessing <= 0) {
+        this.player.mana = Math.max(0, this.player.mana - dt * 14 * (this.player.mods?.wardCost ?? 1));
+      }
     }
     this.wardActive = want;
     const targetOpacity = want ? 0.28 : 0;
@@ -466,10 +575,15 @@ export class SpellSystem {
       }
     }
     if (this.input.wasPressed('KeyT')) this.castUltimate();
+    if (this.input.wasPressed('KeyB')) this.castOathlight();
+    if (this.input.wasPressed('KeyN')) this.castBloodtithe();
     this.cooldown -= dt;
     this.pushCooldown -= dt;
     this.emberCooldown -= dt;
     this.frostCooldown -= dt;
+    this.oathCooldown -= dt;
+    this.tetheCooldown -= dt;
+    if (this.blessing > 0) this.blessing -= dt;
     // Arc Bolt: hold LMB (needs pointer lock) or Z.
     const attackHeld = (this.input.isMouseDown(0) && this.input.pointerLocked)
       || this.input.isDown('KeyZ');
@@ -544,7 +658,7 @@ export class SpellSystem {
           // Reflected bolts hit far harder — the reward for a clean parry
           const base = b.reflected ? 70 : 28;
           targets[0].takeHit(
-            base * (this.player.mods?.boltDamage ?? 1), dir, b.reflected ? 14 : 8);
+            base * (this.player.mods?.boltDamage ?? 1) * this.blessMult, dir, b.reflected ? 14 : 8);
           this.addUlt(b.reflected ? 6 : 4);
           this.spawnBurst(p, 20, 6, 0xc06aff);
           hit = true;

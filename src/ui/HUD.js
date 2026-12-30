@@ -47,6 +47,12 @@ export class HUD {
           background: radial-gradient(ellipse at center, transparent 55%, rgba(180,20,20,0.55) 100%);
           transition: opacity 0.08s ease-in; }
         .slot.cooling { opacity: 0.35; }
+        /* The karma spells: only the one your run has earned is ever shown */
+        .slot.karma-slot { display: none; }
+        #slot-oath { border-color: rgba(255,225,150,0.6); box-shadow: 0 0 16px rgba(255,205,110,0.3); }
+        #slot-oath .glyph { color: #ffe6a8; text-shadow: 0 0 12px rgba(255,205,110,0.95); }
+        #slot-tithe { border-color: rgba(210,60,70,0.6); box-shadow: 0 0 16px rgba(190,30,50,0.3); }
+        #slot-tithe .glyph { color: #ff7a86; text-shadow: 0 0 12px rgba(220,40,60,0.95); }
         #shards { position: absolute; top: 46px; right: 28px; color: #bfe6ff; font-size: 14px;
           letter-spacing: 1.5px; text-shadow: 0 0 8px rgba(110,200,255,0.6); display: flex; gap: 7px; }
         #shards .glyph { color: #8ae4ff; }
@@ -143,6 +149,8 @@ export class HUD {
         <div class="slot" id="slot-ember"><div class="glyph">❋</div><div class="key">R</div></div>
         <div class="slot" id="slot-frost"><div class="glyph">❆</div><div class="key">C</div></div>
         <div class="slot" id="slot-lev"><div class="glyph">⌖</div><div class="key">V</div></div>
+        <div class="slot karma-slot" id="slot-oath"><div class="glyph">✸</div><div class="key">B</div></div>
+        <div class="slot karma-slot" id="slot-tithe"><div class="glyph">⚱</div><div class="key">N</div></div>
       </div>
       <div id="lockon">◇</div>
       <div id="target"><div class="tname"></div>
@@ -182,6 +190,8 @@ export class HUD {
     this.slotPush = el.querySelector('#slot-push');
     this.slotEmber = el.querySelector('#slot-ember');
     this.slotFrost = el.querySelector('#slot-frost');
+    this.slotOath = el.querySelector('#slot-oath');
+    this.slotTithe = el.querySelector('#slot-tithe');
     this.lockonEl = el.querySelector('#lockon');
     this.targetEl = el.querySelector('#target');
     this.targetName = el.querySelector('#target .tname');
@@ -331,6 +341,15 @@ export class HUD {
       this.slotPush.classList.toggle('cooling', this.spells.pushCooldown > 0);
       this.slotEmber.classList.toggle('cooling', this.spells.emberCooldown > 0);
       this.slotFrost.classList.toggle('cooling', this.spells.frostCooldown > 0);
+      // A karma slot appears the moment the run qualifies for it. They are
+      // mutually exclusive in practice: taking the dark path costs the purity
+      // the bright one is measured by.
+      const k = this.spells.karma;
+      this.slotOath.style.display = k && !k.outlawed && k.purity > 0.55 ? 'flex' : 'none';
+      this.slotTithe.style.display = k && k.sin01 >= 0.33 ? 'flex' : 'none';
+      this.slotOath.classList.toggle('cooling',
+        this.spells.oathCooldown > 0 || !this.spells.oathlightReady);
+      this.slotTithe.classList.toggle('cooling', this.spells.tetheCooldown > 0);
 
       // Lock-on reticle projected over the target, with a health plate above
       // it — without one every fight but the boss is fought blind.
