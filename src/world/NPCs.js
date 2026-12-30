@@ -3,7 +3,7 @@ import { WizardModel } from '../player/WizardModel.js';
 import { makeRng } from '../util/noise.js';
 import { pickGreeting, pickConversation } from '../systems/Dialogue.js';
 import { OPTIMIZED } from '../util/perfFlags.js';
-import { VILLAGERS } from './villagers.js';
+import { MERCHANT, VILLAGERS } from './villagers.js';
 
 // Students follow a daily schedule: lessons in the great hall in the morning,
 // courtyard at midday, meadow walks in the afternoon, keep (dorms) at night.
@@ -439,8 +439,9 @@ export class NPCManager {
     // Bramwell the trader keeps the Mirefall market stall
     this.merchant = new NPC(scene, world, rng, true);
     this.merchant.isMerchant = true;
-    this.merchant.id = 'bramwell';
-    this.merchant.fullName = 'Bramwell';
+    this.merchant.id = MERCHANT.id;
+    this.merchant.fullName = MERCHANT.fullName;
+    this.merchant.talk = MERCHANT;
     this.merchant.essential = true;
     this.merchant.placeAt(142, 247); // beside the village stalls
     this.merchant.facing = Math.PI * 0.5;

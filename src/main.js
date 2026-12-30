@@ -17,7 +17,8 @@ import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
 import { JournalPanel } from './ui/JournalPanel.js';
-import { villagerTree } from './quests/villagerTalk.js';
+import { questsFrom, villagerTree } from './quests/villagerTalk.js';
+import { QuestMarks } from './world/QuestMarks.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
@@ -171,10 +172,15 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
-const quests = new QuestLog(QUESTS, { worldState, inventory });
+const quests = new QuestLog(QUESTS, {
+  worldState,
+  inventory,
+  found: { shard: () => collectibles.collected, cache: () => caches.found },
+});
 player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
 const tracker = new QuestTracker(container, quests);
+const questMarks = new QuestMarks(engine.scene, npcs, quests);
 const journal = new JournalPanel(container, quests, npcs, engine.input);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
@@ -492,6 +498,7 @@ engine.addSystem({
     plants.update(dt, elapsed);
     quests.update(dt, player);
     tracker.update();
+    questMarks.update(dt, elapsed);
     minimap.update(dt);
     // One book open at a time
     if (!journal.open) charPanel.update();
@@ -542,9 +549,14 @@ engine.addSystem({
     } else if (professor && engine.input.wasPressed('KeyF')) {
       dialogue.start(MAELIS_TREE);
     } else if (merchant && engine.input.wasPressed('KeyF')) {
-      shop.toggle(true);
+      // Straight to the wares unless he has something on his mind
+      if (questsFrom(merchant.id, quests).length) {
+        dialogue.start(villagerTree(merchant.talk, {
+          worldState, quests, onTrade: () => shop.toggle(true),
+        }));
+      } else shop.toggle(true);
     } else if (villager && engine.input.wasPressed('KeyF')) {
-      dialogue.start(villagerTree(villager.villager, { worldState }));
+      dialogue.start(villagerTree(villager.villager, { worldState, quests }));
     } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
     }

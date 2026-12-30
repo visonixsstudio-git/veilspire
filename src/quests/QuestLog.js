@@ -8,10 +8,14 @@ const CHECK_EVERY = 0.4;
 const isNight = (hour) => hour >= 19 || hour < 5;
 
 export class QuestLog {
-  constructor(quests, { worldState, inventory }) {
+  // found: how many of each findable thing have turned up so far, as functions.
+  // Finds are counted over the whole journey, because a cache opened yesterday
+  // cannot be opened again for whoever asks about it today.
+  constructor(quests, { worldState, inventory, found = {} }) {
     this.quests = quests;
     this.worldState = worldState;
     this.inventory = inventory;
+    this.found = found;
     this.byId = new Map(quests.map((q) => [q.id, q]));
     this.entries = {};      // id -> { status: 'active' | 'done', progress: [n, …] }
     this.trackedId = null;
@@ -89,7 +93,7 @@ export class QuestLog {
     return true;
   }
 
-  // The game reports that something was slain or found
+  // The game reports that something was slain
   record(type, what, { hour = 12 } = {}) {
     for (const quest of this.active) {
       quest.goals.forEach((goal, i) => {
@@ -100,7 +104,7 @@ export class QuestLog {
     }
   }
 
-  // Places are noticed by standing in them; satchel and story goals can change
+  // Places are noticed by standing in them; finds, satchel and story goals can change
   // from anywhere, so they are looked at now and then rather than reported
   update(dt, player) {
     this._timer -= dt;
@@ -126,6 +130,7 @@ export class QuestLog {
 
   _have(id, goal, i) {
     if (goal.type === 'bring') return this.inventory.count(goal.item);
+    if (goal.type === 'find') return this.found[goal.what]?.() ?? 0;
     if (goal.type === 'flag') return this.worldState.has(goal.flag) ? 1 : 0;
     return this.entries[id]?.progress[i] ?? 0;
   }

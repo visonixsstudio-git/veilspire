@@ -384,10 +384,22 @@ export class Minimap {
   }
 
   _syncWorldMarkers() {
-    const markers = [
-      { key: 'side-mirefall', kind: 'side', label: 'Side event · Mirefall', ...VILLAGE },
-      { key: 'side-cavern', kind: 'side', label: 'Side event · Crystal Cavern', ...CAVERN },
-    ];
+    const markers = [];
+
+    // People with side quests to give, or waiting to hear about one
+    for (const quest of this.quests.quests) {
+      if (quest.kind !== 'side') continue;
+      const status = this.quests.status(quest.id);
+      const giver = this.npcs.person(quest.giver);
+      if (!giver || (status !== 'available' && status !== 'ready')) continue;
+      markers.push({
+        key: `side-${quest.giver}`,
+        kind: 'side',
+        label: `${giver.fullName} · ${status === 'ready' ? quest.returnText : 'has work for you'}`,
+        x: giver.position.x,
+        z: giver.position.z,
+      });
+    }
 
     for (const cache of this.caches?.caches ?? []) {
       markers.push({

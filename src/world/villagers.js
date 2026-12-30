@@ -4,6 +4,15 @@
 // Each has a greeting and a few things to talk about; `when` can hold a topic
 // back until something has happened, given what WorldState remembers.
 
+// Bramwell has his stall already; this is only what he has to say
+export const MERCHANT = {
+  id: 'bramwell',
+  fullName: 'Bramwell',
+  title: 'BRAMWELL',
+  greeting: 'Welcome, welcome. Everything on the table is for sale. The table, less so.',
+  topics: [],
+};
+
 export const VILLAGERS = [
   {
     id: 'hesk',

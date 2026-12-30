@@ -1,12 +1,13 @@
 import { RUINS } from '../world/Settlements.js';
 import { BOSS_ARENA } from '../combat/Boss.js';
+import { MIREFALL_QUESTS } from './mirefallQuests.js';
 
 // Every quest in the valley, as plain data. QuestLog keeps score, and whoever
 // `giver` names hands the quest out and takes the report at the end.
 //
 // Goals, all of which must be met:
 //   kill   what: wisp | golem, count, night: only counts after dark
-//   find   what: shard | cache, count
+//   find   what: shard | cache, count — anything found before counts as well
 //   bring  item, count — handed over when the quest is finished
 //   visit  place: { name, x, z, r }, air: must be on the broom
 //   flag   flag — something WorldState remembers, with a place to point at
@@ -58,4 +59,5 @@ export const QUESTS = [
     reward: { crowns: 400, xp: 300, virtue: 18 },
     returnText: 'Report the Warden’s fall',
   },
+  ...MIREFALL_QUESTS,
 ];
