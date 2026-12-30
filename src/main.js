@@ -16,10 +16,12 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Equipment } from './systems/Equipment.js';
+import { Caches } from './world/Caches.js';
 import { ShopPanel } from './ui/ShopPanel.js';
 import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
+import { Plants } from './world/Plants.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -46,6 +48,12 @@ const collectibles = new Collectibles(engine.scene, world, player, spells);
 hud.collectibles = collectibles;
 const props = new PropManager(engine.scene, world);
 spells.props = props;
+// Hand-placed caches: the gear the shop will never stock
+const caches = new Caches(engine.scene, world, spells);
+const plants = new Plants(engine.scene, world, spells);
+plants.onHarvest = (node) => {
+  hud.toast(`Gathered ${node.itemId === 'emberCap' ? 'Ember Cap' : 'Frost Leaf'}`);
+};
 const boss = new HollowWarden(engine.scene, world, spells, enemies);
 enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
 hud.boss = boss;
@@ -53,6 +61,7 @@ const progression = new Progression(player);
 const inventory = new Inventory(player);
 const charPanel = new CharacterPanel(
   container, progression, player, collectibles, engine.input, inventory);
+charPanel.caches = caches;
 inventory.onMessage = (msg) => hud.toast(msg);
 const equipment = new Equipment(player);
 charPanel.equipment = equipment;
@@ -163,6 +172,8 @@ engine.addSystem({
     npcs.viewPos = engine.camera.position;
     npcs.update(dt, elapsed, world.sky.timeOfDay, player.position);
     collectibles.update(dt, elapsed);
+    caches.update(dt, elapsed);
+    plants.update(dt, elapsed);
     quests.update();
     charPanel.update();
 
@@ -176,19 +187,28 @@ engine.addSystem({
       hud.setPrompt(null);
       return;
     }
-    const professor = npcs.availableProfessor(player.position);
-    const merchant = nearChest
+    const cache = nearChest ? null : caches.nearest(player.position);
+    const plant = (nearChest || cache) ? null : plants.nearest(player.position);
+    const professor = (cache || plant)
+      ? null : npcs.availableProfessor(player.position);
+    const merchant = (nearChest || cache || plant)
       ? null : npcs.nearestMerchant(player.position);
     // Talking to a student takes priority only when nothing else is in reach
-    const speaker = (nearChest || merchant)
+    const speaker = (nearChest || cache || plant || merchant)
       ? null : npcs.nearestSpeaker(player.position);
     hud.setPrompt(shop.open ? null
       : nearChest ? 'F — open the warded chest'
+      : cache ? 'F — open the cache'
+      : plant ? 'F — harvest plant'
       : professor ? 'F — speak with Professor Maelis'
       : merchant ? 'F — trade with Bramwell'
       : speaker ? 'F — speak' : null);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
+    } else if (cache && engine.input.wasPressed('KeyF')) {
+      caches.open(cache, inventory, equipment);
+    } else if (plant && engine.input.wasPressed('KeyF')) {
+      plants.harvest(plant, inventory);
     } else if (professor && engine.input.wasPressed('KeyF')) {
       dialogue.start(MAELIS_TREE);
     } else if (merchant && engine.input.wasPressed('KeyF')) {
