@@ -15,6 +15,7 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Equipment } from './systems/Equipment.js';
+import { ShopPanel } from './ui/ShopPanel.js';
 import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
@@ -54,6 +55,7 @@ const equipment = new Equipment(player);
 charPanel.equipment = equipment;
 progression.equipment = equipment;
 progression.apply(); // fold gear into the mods now that it exists
+const shop = new ShopPanel(container, inventory, equipment, player);
 // Robes restyle the character for real
 equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.trim });
 // Every new piece is a collection milestone worth calling out
@@ -161,21 +163,29 @@ engine.addSystem({
     const cav = world.cavern;
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
     // A conversation owns the controls, but the world keeps living around it
-    engine.input.suspended = dialogue.active || charPanel.open;
+    engine.input.suspended = dialogue.active || shop.open || charPanel.open;
     if (dialogue.active) {
       dialoguePanel.update();
       hud.setPrompt(null);
       return;
     }
     const professor = npcs.availableProfessor(player.position);
+    const merchant = nearChest
+      ? null : npcs.nearestMerchant(player.position);
     // Talking to a student takes priority only when nothing else is in reach
-    const speaker = nearChest
+    const speaker = (nearChest || merchant)
       ? null : npcs.nearestSpeaker(player.position);
-    hud.setPrompt(nearChest ? 'F — open the warded chest'
+    hud.setPrompt(shop.open ? null
+      : nearChest ? 'F — open the warded chest'
       : professor ? 'F — speak with Professor Maelis'
+      : merchant ? 'F — trade with Bramwell'
       : speaker ? 'F — speak' : null);
-    if (professor && engine.input.wasPressed('KeyF')) {
+    if (shop.open) {
+      if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
+    } else if (professor && engine.input.wasPressed('KeyF')) {
       dialogue.start(MAELIS_TREE);
+    } else if (merchant && engine.input.wasPressed('KeyF')) {
+      shop.toggle(true);
     } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
     }
