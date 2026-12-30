@@ -19,6 +19,7 @@ export class SpellSystem {
     this.onShake = null; // set by main to trigger camera shake
     this.enemies = null; // EnemyManager, wired in main
     this.props = null;   // PropManager, wired in main
+    this.lights = null;  // LightPool, wired in main
     this.heldProp = null;
     // Counter window: a ward raised this recently turns a hit into a parry
     this.wardRaisedAt = -99;
@@ -133,18 +134,16 @@ export class SpellSystem {
       const dir = sourceEnemy.position.clone().sub(point).normalize();
       const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
       mesh.position.copy(point);
-      const light = new THREE.PointLight(0xffe58f, 14, 16, 2);
-      mesh.add(light);
       this.scene.add(mesh);
-      this.bolts.push({ mesh, vel: dir.multiplyScalar(52), life: 1.6, light, reflected: true });
+      const glow = this.lights.follow(mesh, 0xffe58f, 14, 16);
+      this.bolts.push({ mesh, vel: dir.multiplyScalar(52), life: 1.6, glow, reflected: true });
     } else if (incomingVel) {
       const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
       mesh.position.copy(point);
-      const light = new THREE.PointLight(0xffe58f, 14, 16, 2);
-      mesh.add(light);
       this.scene.add(mesh);
+      const glow = this.lights.follow(mesh, 0xffe58f, 14, 16);
       this.bolts.push({
-        mesh, vel: incomingVel.clone().multiplyScalar(-2), life: 1.6, light, reflected: true,
+        mesh, vel: incomingVel.clone().multiplyScalar(-2), life: 1.6, glow, reflected: true,
       });
     }
     this.onCounter?.();
@@ -182,10 +181,7 @@ export class SpellSystem {
     for (let ring = 0; ring < 4; ring++) {
       this.spawnBurst(origin, 60, 7 + ring * 4, ring % 2 ? 0xc9a6ff : 0x9fd8ff, 1.3);
     }
-    const flare = new THREE.PointLight(0xb090ff, 90, 46, 2);
-    flare.position.copy(origin).setY(origin.y + 2);
-    this.scene.add(flare);
-    this._ultFlare = flare;
+    this.lights.flash(origin.clone().setY(origin.y + 2), 0xb090ff, 90, 46, 1.9);
 
     if (this.enemies) {
       for (const e of this._hits(origin, 18)) {
@@ -239,10 +235,7 @@ export class SpellSystem {
     for (let ring = 0; ring < 3; ring++) {
       this.spawnBurst(origin, 54, 5 + ring * 5, ring % 2 ? 0xfff0c0 : 0xbfe8ff, 1.5);
     }
-    const flare = new THREE.PointLight(0xffe9b0, 70, radius * 2, 2);
-    flare.position.copy(origin);
-    this.scene.add(flare);
-    this._ultFlare = flare;
+    this.lights.flash(origin, 0xffe9b0, 70, radius * 2, 1.4);
     this.ultActive = Math.max(this.ultActive, 1.4);
 
     // Only fiends: the light will not answer to being pointed at a person
@@ -278,10 +271,7 @@ export class SpellSystem {
     for (let ring = 0; ring < 3; ring++) {
       this.spawnBurst(origin, 46, 4 + ring * 4, ring % 2 ? 0x8a1030 : 0x3a0a24, 1.4);
     }
-    const flare = new THREE.PointLight(0xff2a4a, 55, radius * 2, 2);
-    flare.position.copy(origin);
-    this.scene.add(flare);
-    this._ultFlare = flare;
+    this.lights.flash(origin, 0xff2a4a, 55, radius * 2, 1.2);
     this.ultActive = Math.max(this.ultActive, 1.2);
 
     let drained = 0;
@@ -475,10 +465,7 @@ export class SpellSystem {
     // Fire ring: heavy particle burst + scorch + burn DoT
     this.spawnBurst(origin, 70, 9, 0xff8a3c, 0.9);
     this.addScorch(origin, 4.2);
-    const flare = new THREE.PointLight(0xff7a2c, 40, 20, 2);
-    flare.position.copy(origin).setY(origin.y + 1.5);
-    this.scene.add(flare);
-    setTimeout(() => { this.scene.remove(flare); flare.dispose(); }, 250);
+    this.lights.flash(origin.clone().setY(origin.y + 1.5), 0xff7a2c, 40, 20, 0.4);
     const emberR = 8 * (this.player.mods?.emberRadius ?? 1);
     if (this.enemies) {
       for (const e of this._hits(origin, emberR)) {
@@ -525,9 +512,8 @@ export class SpellSystem {
     const tip = new THREE.Vector3();
     this.player.model.wandTip.getWorldPosition(tip);
     mesh.position.copy(tip);
-    const light = new THREE.PointLight(0x8fd0ff, 12, 14, 2);
-    mesh.add(light);
     this.scene.add(mesh);
+    const glow = this.lights.follow(mesh, 0x8fd0ff, 12, 14);
 
     // Aim: locked target if any, else where the camera ray points at range
     const target = this.lockTarget && !this.lockTarget.dead
@@ -535,7 +521,7 @@ export class SpellSystem {
       : this._tmp.copy(this.camera.position).addScaledVector(this._aimDir, 60);
     const vel = target.sub(tip).normalize().multiplyScalar(BOLT_SPEED);
 
-    this.bolts.push({ mesh, vel, life: BOLT_LIFE, light });
+    this.bolts.push({ mesh, vel, life: BOLT_LIFE, glow });
   }
 
   updateWard(dt) {
@@ -565,14 +551,6 @@ export class SpellSystem {
     this._clock = (this._clock ?? 0) + dt;
     if (this.ultActive > 0) {
       this.ultActive -= dt;
-      if (this._ultFlare) {
-        this._ultFlare.intensity = Math.max(0, this.ultActive / 1.9) * 90;
-        if (this.ultActive <= 0) {
-          this.scene.remove(this._ultFlare);
-          this._ultFlare.dispose();
-          this._ultFlare = null;
-        }
-      }
     }
     if (this.input.wasPressed('KeyT')) this.castUltimate();
     if (this.input.wasPressed('KeyB')) this.castOathlight();
@@ -682,13 +660,8 @@ export class SpellSystem {
         if (hitGround) this.addScorch(p, 1.1);
         this.onShake?.(0.12);
         this.audio?.impact(0.7, p); // positioned at the point of impact
-        // Impact flash: reuse the bolt light briefly
-        b.mesh.remove(b.light);
-        b.light.position.copy(p);
-        b.light.intensity = 30;
-        this.scene.add(b.light);
-        const light = b.light;
-        setTimeout(() => { this.scene.remove(light); light.dispose(); }, 120);
+        this.lights.putOut(b.glow);
+        this.lights.flash(p, b.glow.color, 30, b.glow.distance, 0.2);
         this.scene.remove(b.mesh);
         this.bolts.splice(i, 1);
       }

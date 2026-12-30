@@ -515,10 +515,9 @@ export class EnemyManager {
   fireEnemyBolt(origin, vel, owner = null) {
     const mesh = new THREE.Mesh(this.boltGeo, BOLT_MAT);
     mesh.position.copy(origin);
-    const light = new THREE.PointLight(0xc06aff, 6, 8, 2);
-    mesh.add(light);
     this.scene.add(mesh);
-    this.enemyBolts.push({ mesh, vel: vel.clone(), life: 3, owner });
+    const glow = this.spells.lights.follow(mesh, 0xc06aff, 6, 8);
+    this.enemyBolts.push({ mesh, vel: vel.clone(), life: 3, owner, glow });
   }
 
   update(dt, elapsed) {
@@ -564,6 +563,7 @@ export class EnemyManager {
         }
       }
       if (done) {
+        this.spells.lights.putOut(b.glow);
         this.scene.remove(b.mesh);
         this.enemyBolts.splice(i, 1);
       }
