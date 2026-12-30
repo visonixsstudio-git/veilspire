@@ -3,13 +3,15 @@ import {
   terrainHeight, valleyHeight, WATER_LEVEL, CASTLE_PLATEAU, LAKE, distanceToPath,
 } from './Terrain.js';
 import { distanceToTrail, frostAt, isReshaped } from './frostpeak/mountain.js';
+import { GRAVEYARD } from './catacombs/Graveyard.js';
 import { makeRng, fbm2D } from '../util/noise.js';
 import { opt } from '../util/perfFlags.js';
 
 // Instanced pines + broadleaf trees + wind-animated grass around the academy.
 
-// Frostpeak looks after its own trees and rocks
-const belongsToMountain = (x, z) => isReshaped(x, z) || frostAt(x, z, terrainHeight(x, z)) > 0.05;
+// Frostpeak looks after its own trees and rocks, and nobody plants the dead
+const builtOver = (x, z) => isReshaped(x, z) || frostAt(x, z, terrainHeight(x, z)) > 0.05
+  || Math.hypot(x - GRAVEYARD.x, z - GRAVEYARD.z) < GRAVEYARD.r;
 
 function canPlace(x, z) {
   const h = valleyHeight(x, z);
@@ -67,7 +69,7 @@ export class Vegetation {
       const h = terrainHeight(x, z);
       const s = 0.7 + rng() * 0.9;
       const entry = { x, y: h - 0.15, z, s, rot: rng() * Math.PI * 2 };
-      if (belongsToMountain(x, z)) {
+      if (builtOver(x, z)) {
         felled++;
         continue;
       }
@@ -240,7 +242,7 @@ export class Vegetation {
       if (rng() > 0.1 + slope * 0.22 + shoreBonus) continue;
       const size = rng() < 0.6 ? 0 : rng() < 0.8 ? 1 : 2;
       const rock = { x, y: h - 0.2, z, s: 0.6 + rng() * 1.1, rot: rng() * Math.PI * 2 };
-      if (!belongsToMountain(x, z)) rockLists[size].push(rock);
+      if (!builtOver(x, z)) rockLists[size].push(rock);
     }
     rockGeos.forEach((gRock, i) => buildInstanced(gRock, rockMat, rockLists[i]));
 
