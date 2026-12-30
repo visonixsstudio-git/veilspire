@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Lairs } from './Lairs.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
 } from './combatMath.js';
@@ -444,28 +445,24 @@ export class EnemyManager {
     this.player = player;
     this.spells = spells;
     this.hud = hud;
-    this.enemies = [];
     this.enemyBolts = [];
 
     this.boltGeo = new THREE.SphereGeometry(0.16, 8, 6);
 
-    // Spawn packs at the forest edge, east and south of the path
-    const spots = [
-      [58, 52], [66, 44], [50, 66],
-      [88, -8], [96, 2],
-      [-52, 70], [-44, 82],
-    ];
-    for (const [x, z] of spots) {
-      const e = new WispFiend(scene, world, x, z);
-      e.onKilled = () => this.onEnemyKilled?.(e);
-      this.enemies.push(e);
-    }
-    // Golems guard the deeper woods — heavier fights that reward frost
-    for (const [x, z] of [[112, 78], [-96, 128], [136, -96]]) {
-      const g = new StoneGolem(scene, world, x, z);
-      g.onKilled = () => this.onEnemyKilled?.(g);
-      this.enemies.push(g);
-    }
+    this.lairs = new Lairs([
+      // Packs at the forest edge, east and south of the path
+      ['wisp', 58, 52], ['wisp', 66, 44], ['wisp', 50, 66],
+      ['wisp', 88, -8], ['wisp', 96, 2],
+      ['wisp', -52, 70], ['wisp', -44, 82],
+      // Golems guard the deeper woods — heavier fights that reward frost
+      ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
+    ], (kind, x, z) => {
+      const Kind = kind === 'golem' ? StoneGolem : WispFiend;
+      const enemy = new Kind(scene, world, x, z);
+      enemy.onKilled = () => this.onEnemyKilled?.(enemy);
+      return enemy;
+    });
+    this.enemies = this.lairs.lairs.map((lair) => lair.enemy);
   }
 
   _assignCover() {
@@ -525,6 +522,7 @@ export class EnemyManager {
   }
 
   update(dt, elapsed) {
+    this.enemies.push(...this.lairs.update(dt, this.player.position));
     this._assignCover();
     const fireBolt = (o, v, owner) => this.fireEnemyBolt(o, v, owner);
     const burst = (p, n, s, c) => this.spells.spawnBurst(p, n, s, c);
