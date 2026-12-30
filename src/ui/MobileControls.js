@@ -570,6 +570,7 @@ export class MobileControls {
 
       <div id="mc-utils">
         <button type="button" class="mc-util" data-press="KeyI"><span class="g">☰</span>menu</button>
+        <button type="button" class="mc-util" data-press="KeyJ"><span class="g">✎</span>quests</button>
         <button type="button" class="mc-util" data-press="Tab"><span class="g">◎</span>lock</button>
         <button type="button" class="mc-util" data-press="KeyG"><span class="g">✧</span>fly</button>
         <button type="button" class="mc-util" data-press="Digit1"><span class="g">❤</span>pot</button>

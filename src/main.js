@@ -16,6 +16,7 @@ import { Weather } from './world/Weather.js';
 import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
+import { JournalPanel } from './ui/JournalPanel.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
@@ -173,6 +174,7 @@ const quests = new QuestLog(QUESTS, { worldState, inventory });
 player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
 const tracker = new QuestTracker(container, quests);
+const journal = new JournalPanel(container, quests, npcs, engine.input);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
   caches, collectibles, plants, cavern: world.cavern,
@@ -304,7 +306,7 @@ const pause = new PauseMenu(container, {
   },
 });
 
-const panelOpen = () => dialogue.active || shop.open || charPanel.open;
+const panelOpen = () => dialogue.active || shop.open || charPanel.open || journal.open;
 
 function pauseGame() {
   if (title.open || pause.open || capturing) return;
@@ -490,7 +492,9 @@ engine.addSystem({
     quests.update(dt, player);
     tracker.update();
     minimap.update(dt);
-    charPanel.update();
+    // One book open at a time
+    if (!journal.open) charPanel.update();
+    if (!dialogue.active && !shop.open && !charPanel.open) journal.update();
 
     // Chest: F to open when standing close, showers reagents and a potion
     const cav = world.cavern;
@@ -663,7 +667,7 @@ if (import.meta.env.DEV) {
   // Development-only handle for teleport, time control, and inspection.
   // It is removed from production builds.
   window.__game = {
-    engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
+    engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,

@@ -204,7 +204,8 @@ export class HUD {
         · <span data-key="KeyE">E</span> push · <span data-key="KeyR">R</span> ember
         · <span data-key="KeyC">C</span> frost · <span data-key="KeyV">V</span> levitate<br/>
         <span data-key="Tab">Tab</span> lock-on · <span data-key="KeyF">F</span> interact
-        · <span data-key="KeyI">I</span> character · <span data-key="KeyP">P</span> pause
+        · <span data-key="KeyI">I</span> character · <span data-key="KeyJ">J</span> journal
+        · <span data-key="KeyP">P</span> pause
         · 1/2 potions · <b data-key="KeyT">T</b> Veilbreak<br/>
         <b data-key="KeyB">B</b> Oathlight (kept clean) · <b data-key="KeyN">N</b> Bloodtithe (earned in blood)<br/>
         Ward at the last instant to <b>parry</b> and reflect · mouse look (camera auto-follows)</div>

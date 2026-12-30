@@ -66,7 +66,7 @@ local verification, not as a production server.
 | Basic bolt / ward | Left mouse or Z / right mouse or X |
 | Push / ember / frost / levitate | E / R / C / V |
 | Lock on / interact / fly | Tab / F / G |
-| Character panel / potions | I / 1 or 2 |
+| Character panel / journal / potions | I / J / 1 or 2 |
 | Veilbreak | T |
 | Pause | Esc or P |
 | Controls panel / profiler | ? or `/` / F3 |
