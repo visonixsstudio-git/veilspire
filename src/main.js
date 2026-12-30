@@ -7,6 +7,7 @@ import { SpellSystem } from './combat/SpellSystem.js';
 import { EnemyManager } from './combat/Enemies.js';
 import { HollowWarden } from './combat/Boss.js';
 import { HUD } from './ui/HUD.js';
+import { AudioEngine } from './audio/AudioEngine.js';
 import { NPCManager } from './world/NPCs.js';
 import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
@@ -35,6 +36,7 @@ const hud = new HUD(container, player, world.sky, spells);
 const enemies = new EnemyManager(engine.scene, world, player, spells, hud);
 spells.enemies = enemies;
 player.world = world; // for respawn ground lookup
+const audio = new AudioEngine();
 world.settlements.spells = spells; // ruin puzzle uses spell VFX/audio
 hud.camera = engine.camera;
 const worldState = new WorldState();
@@ -310,9 +312,12 @@ engine.addSystem({
     world.sky.setFocus(player.position);
     const elev = world.sky.sunElevation ?? 0.5;
     const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
-    // Flight: a thin ribbon of sparks so the sense of speed reads visually
+    audio.update(dt, dayness);
+    // Flight: rushing air scaled by speed, and a thin ribbon of sparks so the
+    // sense of speed reads visually as well as audibly
     const flySpeed01 = player.flying
       ? Math.min(1, Math.hypot(player.velocity.x, player.velocity.z) / 26) : 0;
+    audio.setFlightRush(flySpeed01);
     if (flySpeed01 > 0.25) {
       trailTimer -= dt;
       if (trailTimer <= 0) {
