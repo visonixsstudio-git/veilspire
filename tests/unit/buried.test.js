@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { GraveGuard } from '../../src/combat/buried/GraveGuard.js';
+import { Shade } from '../../src/combat/buried/Shade.js';
 import { insideCollider } from '../../src/combat/sight.js';
 import { resolveCapsuleColliders } from '../../src/util/collisionMath.js';
 import { Catacombs } from '../../src/world/catacombs/Catacombs.js';
@@ -110,3 +111,46 @@ describe('Buried camps', () => {
   });
 });
 
+describe('Shade', () => {
+  const near = () => meet(Shade, inRoom('chapel', 0, -11), inRoom('chapel', 0, -4));
+
+  it('has to come back before it can touch anyone', () => {
+    const { player, enemy, blows, until } = near();
+    enemy.cooldown = 0;
+    assert.ok(until(() => enemy.doing === 'gather'));
+    assert.equal(blows.length, 0);
+    assert.ok(until(() => enemy.doing === 'linger', 3));
+    assert.equal(blows.length, 1);
+    assert.ok(player.mana < 100);
+    assert.ok(enemy.here);
+  });
+
+  it('can hardly be hurt while it is hardly there', () => {
+    const { enemy } = near();
+    enemy.takeHit(50, PUSH);
+    assert.ok(enemy.hp > enemy.maxHp - 10);
+    enemy.applyBurn(2);
+    assert.equal(enemy.soften(50), 50);
+    enemy.burnTimer = 0;
+    enemy.applyFreeze(2);
+    assert.equal(enemy.soften(50), 50);
+  });
+
+  it('is caught out by a blow while it gathers', () => {
+    const { enemy, blows, until } = near();
+    enemy.cooldown = 0;
+    until(() => enemy.doing === 'gather');
+    until(() => enemy.here, 1);
+    enemy.takeHit(20, PUSH);
+    assert.equal(enemy.doing, 'linger');
+    assert.ok(!until(() => blows.length, 1));
+  });
+
+  it('goes through walls', () => {
+    const { enemy } = near();
+    const { x, z } = inRoom('eastway');
+    enemy.position.set(x, FLOOR, z);
+    enemy.goTo({ x, z: z + 40 }, 5, 1);
+    assert.ok(!roomAt(enemy.position.x, enemy.position.z));
+  });
+});

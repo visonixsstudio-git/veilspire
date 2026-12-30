@@ -114,6 +114,7 @@ export class HollowBody {
 
   // Legs follow the ground covered, so feet do not slide at any speed
   walk(metres, dt) {
+    if (!this.legL) return; // not everything has any
     this.stride += metres * 2.6;
     const swing = metres > 0.0005 ? 0.55 : 0;
     this._swing = (this._swing ?? 0) + (swing - (this._swing ?? 0)) * (1 - Math.exp(-10 * dt));
@@ -122,7 +123,7 @@ export class HollowBody {
   }
 
   swingArms() {
-    if (!this.armL) return;
+    if (!this.armL || !this.legL) return;
     this.armL.rotation.set(-this.legL.rotation.x * 0.8, 0, -0.12);
     this.armR.rotation.set(-this.legR.rotation.x * 0.8, 0, 0.12);
   }

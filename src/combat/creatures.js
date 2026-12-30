@@ -91,6 +91,16 @@ export const CREATURES = {
         'so do not step straight back in.'],
     ],
   },
+  shade: {
+    about: 'What is left when even the bones have gone. It drifts through the walls as if they ' +
+      'were somebody else’s, and wants the warmth back that you are carrying about.',
+    facts: [
+      [1, 'While you can see through it, so do your spells. It has to become solid to touch you, ' +
+        'and stays solid for two seconds after.'],
+      [3, 'Fire and frost both hold it here. Light it up, and then hit it.'],
+      [7, 'It drinks mana. A ward raised as it reaches you sends it off with nothing.'],
+    ],
+  },
   boss: {
     about: 'The keeper of the deep wood, grown around a heart that burns. The ring slept, and ' +
       'so did it.',

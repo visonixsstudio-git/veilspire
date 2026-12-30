@@ -75,4 +75,17 @@ export const CAMPS = [
     id: 'vault', name: 'The Merchants’ Vault', ...inRoom('vault'), buried: true,
     keepers: [['guard', -3, 0], ['guard', 3, 0]], purse: 140, xp: 70,
   },
+  {
+    id: 'chapel', name: 'The Quiet Chapel', ...inRoom('chapel'), buried: true,
+    keepers: [['shade', -6, -8], ['shade', 6, -8], ['shade', 0, 0]], purse: 80, xp: 120,
+  },
+  {
+    id: 'cells', name: 'The Scholars’ Rest', ...inRoom('cells'), buried: true,
+    keepers: [['shade', -3, 2], ['shade', 3, 2], ['guard', 0, 0]], purse: 110, xp: 110,
+  },
+  {
+    id: 'tomb', name: 'The Founders’ Tomb', ...inRoom('tomb'), buried: true,
+    keepers: [['guard', -5, 0], ['guard', 5, 0], ['guard', 0, 1], ['shade', -9, 3], ['shade', 9, 3]],
+    purse: 260, xp: 260,
+  },
 ];
