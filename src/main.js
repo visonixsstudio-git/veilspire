@@ -3,6 +3,7 @@ import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
 import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
+import { SpellSystem } from './combat/SpellSystem.js';
 import { HUD } from './ui/HUD.js';
 import { Weather } from './world/Weather.js';
 
@@ -12,10 +13,24 @@ const engine = new Engine(container);
 const world = new World(engine.scene);
 const player = new Player(engine.scene, world, engine.input, engine.camera);
 const camera = new ThirdPersonCamera(engine.camera, player, world, engine.input);
-const hud = new HUD(container, player, world.sky);
+const spells = new SpellSystem(engine.scene, world, player, engine.camera, engine.input);
+const hud = new HUD(container, player, world.sky, spells);
+world.settlements.spells = spells; // ruin puzzle uses spell VFX/audio
 hud.camera = engine.camera;
 
 const weather = new Weather(engine.scene, engine.camera);
+
+let trailTimer = 0;
+
+// The broom arrives in a scatter of sparks rather than blinking into being
+player.onBroomSummoned = () => {
+  spells.spawnBurst(player.position.clone().setY(player.position.y + 0.6),
+    26, 4, 0xffd27a, 0.8);
+};
+
+// Camera shake: spells feed impulses, camera system applies decay
+let shake = 0;
+spells.onShake = (amt) => { shake = Math.min(shake + amt, 0.7); };
 
 // Refresh IBL environment as the sky changes (every ~6s real time)
 let envTimer = 0;
@@ -34,15 +49,32 @@ engine.addSystem({
       world.sky.refreshEnvironment(engine.renderer);
     }
     player.update(dt);
+    spells.update(dt);
     world.sky.setFocus(player.position);
     const elev = world.sky.sunElevation ?? 0.5;
     const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
+    // Flight: a thin ribbon of sparks so the sense of speed reads visually
+    const flySpeed01 = player.flying
+      ? Math.min(1, Math.hypot(player.velocity.x, player.velocity.z) / 26) : 0;
+    if (flySpeed01 > 0.25) {
+      trailTimer -= dt;
+      if (trailTimer <= 0) {
+        trailTimer = 0.045;
+        spells.spawnBurst(player.position.clone().setY(player.position.y + 0.9),
+          2, 1.2, 0x9fd8ff, 0.5);
+      }
+    }
     // Cinematic grade follows the hour and the sky
     const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
   },
   lateUpdate(dt) {
     camera.update(dt);
+    if (shake > 0.001) {
+      engine.camera.position.x += (Math.random() - 0.5) * shake;
+      engine.camera.position.y += (Math.random() - 0.5) * shake;
+      shake *= Math.exp(-8 * dt);
+    }
     // Flight widens the lens for a sense of speed
     const wantFov = player.flying ? 68 : 55;
     if (Math.abs(engine.camera.fov - wantFov) > 0.05) {

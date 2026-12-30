@@ -1,0 +1,263 @@
+import * as THREE from 'three';
+
+// First two spells: Arc Bolt (LMB projectile) and Ward (RMB shield bubble).
+// Projectiles carry a point light + trail sprite; impacts spawn a particle
+// burst, a light flash, and a brief camera shake via the shake callback.
+
+const BOLT_SPEED = 42;
+const BOLT_LIFE = 2.2;
+const MAX_PARTICLES = 600;
+
+export class SpellSystem {
+  constructor(scene, world, player, camera, input) {
+    this.scene = scene;
+    this.world = world;
+    this.player = player;
+    this.camera = camera;
+    this.input = input;
+    this.onShake = null; // set by main to trigger camera shake
+    this.enemies = null; // EnemyManager, wired in main
+
+    this.bolts = [];
+    this.cooldown = 0;
+    this.decals = [];
+
+    // Shared assets
+    this.boltGeo = new THREE.SphereGeometry(0.12, 10, 8);
+    this.boltMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
+    this.boltMat.toneMapped = false;
+
+    // Particle pool (Points)
+    const pGeo = new THREE.BufferGeometry();
+    this.pPos = new Float32Array(MAX_PARTICLES * 3);
+    this.pVel = new Float32Array(MAX_PARTICLES * 3);
+    this.pLife = new Float32Array(MAX_PARTICLES);
+    this.pMaxLife = new Float32Array(MAX_PARTICLES);
+    pGeo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
+    this.pCol = new Float32Array(MAX_PARTICLES * 3);
+    pGeo.setAttribute('color', new THREE.BufferAttribute(this.pCol, 3));
+    const pMat = new THREE.PointsMaterial({
+      vertexColors: true, size: 0.16, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+    });
+    pMat.toneMapped = false;
+    this.points = new THREE.Points(pGeo, pMat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+    this.pCursor = 0;
+    // Park dead particles far underground
+    for (let i = 0; i < MAX_PARTICLES; i++) this.pPos[i * 3 + 1] = -9999;
+
+    // Ward shield
+    this.ward = new THREE.Mesh(
+      new THREE.SphereGeometry(1.3, 24, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0x7fb8ff, transparent: true, opacity: 0.0,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      })
+    );
+    this.ward.material.toneMapped = false;
+    scene.add(this.ward);
+    this.wardActive = false;
+
+    this._ray = new THREE.Raycaster();
+    this._aimDir = new THREE.Vector3();
+    this._tmp = new THREE.Vector3();
+
+    // Scorch decal texture (radial gradient, generated once)
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(20,14,10,0.85)');
+    grad.addColorStop(0.55, 'rgba(30,22,16,0.5)');
+    grad.addColorStop(1, 'rgba(30,22,16,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    this.decalTex = new THREE.CanvasTexture(cv);
+    this.decalGeo = new THREE.CircleGeometry(1, 20);
+
+    this._wardFlash = 0;
+  }
+
+  wardFlash() {
+    this._wardFlash = 0.25;
+  }
+
+  // Every damaging spell asks here who it caught
+  _hits(point, radius) {
+    return this.enemies?.queryHits(point, radius) ?? [];
+  }
+
+  addScorch(pos, radius = 1.4) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.decalTex, transparent: true, depthWrite: false, opacity: 0.95,
+    });
+    const m = new THREE.Mesh(this.decalGeo, mat);
+    m.rotation.x = -Math.PI / 2;
+    m.scale.setScalar(radius);
+    m.position.set(pos.x, this.world.groundHeight(pos.x, pos.z) + 0.05, pos.z);
+    this.scene.add(m);
+    this.decals.push({ mesh: m, life: 22 });
+    if (this.decals.length > 24) {
+      const old = this.decals.shift();
+      this.scene.remove(old.mesh);
+      old.mesh.material.dispose();
+    }
+  }
+
+  spawnBurst(pos, count, speed, color = 0xaadfff, lifeScale = 1) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < count; i++) {
+      const idx = this.pCursor;
+      this.pCursor = (this.pCursor + 1) % MAX_PARTICLES;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const s = speed * (0.3 + Math.random() * 0.7);
+      this.pPos[idx * 3] = pos.x;
+      this.pPos[idx * 3 + 1] = pos.y;
+      this.pPos[idx * 3 + 2] = pos.z;
+      this.pVel[idx * 3] = Math.sin(phi) * Math.cos(theta) * s;
+      this.pVel[idx * 3 + 1] = Math.abs(Math.cos(phi)) * s * 0.9 + 1.2;
+      this.pVel[idx * 3 + 2] = Math.sin(phi) * Math.sin(theta) * s;
+      const shade = 0.7 + Math.random() * 0.5;
+      this.pCol[idx * 3] = c.r * shade;
+      this.pCol[idx * 3 + 1] = c.g * shade;
+      this.pCol[idx * 3 + 2] = c.b * shade;
+      this.pLife[idx] = this.pMaxLife[idx] = (0.5 + Math.random() * 0.5) * lifeScale;
+    }
+  }
+
+  castBolt() {
+    if (this.cooldown > 0) return;
+    if (!this.player.spendMana(8)) return;
+    this.cooldown = 0.22;
+    this.player.model.triggerCast();
+    this.audio?.castWhoosh(1.2);
+
+    // Aim from camera center
+    this.camera.getWorldDirection(this._aimDir);
+
+    const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
+    const tip = new THREE.Vector3();
+    this.player.model.wandTip.getWorldPosition(tip);
+    mesh.position.copy(tip);
+    const light = new THREE.PointLight(0x8fd0ff, 12, 14, 2);
+    mesh.add(light);
+    this.scene.add(mesh);
+
+    // Aim where the camera ray points at range
+    const target = this._tmp.copy(this.camera.position).addScaledVector(this._aimDir, 60);
+    const vel = target.sub(tip).normalize().multiplyScalar(BOLT_SPEED);
+
+    this.bolts.push({ mesh, vel, life: BOLT_LIFE, light });
+  }
+
+  updateWard(dt) {
+    // Ward: hold right mouse or X
+    const want = (this.input.isMouseDown(2) || this.input.isDown('KeyX')) && this.player.mana > 4;
+    if (want) {
+      this.player.mana = Math.max(0, this.player.mana - dt * 14 * (this.player.mods?.wardCost ?? 1));
+    }
+    this.wardActive = want;
+    const targetOpacity = want ? 0.28 : 0;
+    this.ward.material.opacity = THREE.MathUtils.lerp(
+      this.ward.material.opacity, targetOpacity, 1 - Math.exp(-14 * dt));
+    if (this.ward.material.opacity > 0.01) {
+      this.ward.position.copy(this.player.position);
+      this.ward.position.y += 1.0;
+      const t = performance.now() * 0.002;
+      this.ward.scale.setScalar(1 + Math.sin(t * 3) * 0.03);
+    }
+  }
+
+  update(dt) {
+    this.cooldown -= dt;
+    // Arc Bolt: hold LMB (needs pointer lock) or Z.
+    const attackHeld = (this.input.isMouseDown(0) && this.input.pointerLocked)
+      || this.input.isDown('KeyZ');
+    if (attackHeld) this.castBolt();
+    this.updateWard(dt);
+
+    // Ward flash on block
+    if (this._wardFlash > 0) {
+      this._wardFlash -= dt;
+      this.ward.material.opacity = Math.max(this.ward.material.opacity, 0.5 * (this._wardFlash / 0.25));
+    }
+
+    // Decal aging
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      const d = this.decals[i];
+      d.life -= dt;
+      if (d.life < 4) d.mesh.material.opacity = Math.max(d.life / 4, 0) * 0.95;
+      if (d.life <= 0) {
+        this.scene.remove(d.mesh);
+        d.mesh.material.dispose();
+        this.decals.splice(i, 1);
+      }
+    }
+
+    // Bolts
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.life -= dt;
+      b.mesh.position.addScaledVector(b.vel, dt);
+      const p = b.mesh.position;
+
+      let hit = b.life <= 0;
+      let hitGround = false;
+      // Enemy hit
+      if (!hit && this.enemies) {
+        const targets = this._hits(p, 0.55);
+        if (targets.length > 0) {
+          const dir = b.vel.clone().normalize();
+          targets[0].takeHit(28 * (this.player.mods?.boltDamage ?? 1), dir, 8);
+          this.spawnBurst(p, 20, 6, 0xc06aff);
+          hit = true;
+        }
+      }
+      // Terrain hit
+      if (!hit && p.y < this.world.groundHeight(p.x, p.z) + 0.1) { hit = true; hitGround = true; }
+      // Collider hit
+      if (!hit) {
+        for (const c of this.world.collidersNear(p.x, p.z, 1)) {
+          if (c.type === 'cylinder') {
+            if (p.y < c.topY && Math.hypot(p.x - c.x, p.z - c.z) < c.r + 0.15) { hit = true; break; }
+          } else if (c.box.distanceToPoint(p) < 0.15) { hit = true; break; }
+        }
+      }
+
+      if (hit) {
+        this.world.classroom?.hitDummies(p, 0.6, false);
+        this.spawnBurst(p, 26, 7, 0xaadfff);
+        if (hitGround) this.addScorch(p, 1.1);
+        this.onShake?.(0.12);
+        this.audio?.impact(0.7, p); // positioned at the point of impact
+        // Impact flash: reuse the bolt light briefly
+        b.mesh.remove(b.light);
+        b.light.position.copy(p);
+        b.light.intensity = 30;
+        this.scene.add(b.light);
+        const light = b.light;
+        setTimeout(() => { this.scene.remove(light); light.dispose(); }, 120);
+        this.scene.remove(b.mesh);
+        this.bolts.splice(i, 1);
+      }
+    }
+
+    // Particles
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      if (this.pLife[i] <= 0) continue;
+      this.pLife[i] -= dt;
+      if (this.pLife[i] <= 0) {
+        this.pPos[i * 3 + 1] = -9999;
+        continue;
+      }
+      this.pVel[i * 3 + 1] -= 9 * dt;
+      this.pPos[i * 3] += this.pVel[i * 3] * dt;
+      this.pPos[i * 3 + 1] += this.pVel[i * 3 + 1] * dt;
+      this.pPos[i * 3 + 2] += this.pVel[i * 3 + 2] * dt;
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
+  }
+}

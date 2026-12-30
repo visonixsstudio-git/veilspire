@@ -1,9 +1,10 @@
-// DOM-based HUD: health/mana orbs, crosshair and time-of-day.
+// DOM-based HUD: health/mana orbs, spell slots, crosshair and time-of-day.
 
 export class HUD {
-  constructor(container, player, sky) {
+  constructor(container, player, sky, spells = null) {
     this.player = player;
     this.sky = sky;
+    this.spells = spells;
     this._vignetteTimer = 0;
 
     const el = document.createElement('div');
@@ -19,6 +20,12 @@ export class HUD {
         .bar .fill { height: 100%; border-radius: 6px; transition: width 0.15s ease-out; }
         #hp .fill { background: linear-gradient(180deg, #ff7a6b, #c93a2e); width: 100%; }
         #mp .fill { background: linear-gradient(180deg, #7fc0ff, #2e63c9); width: 100%; }
+        #spells { position: absolute; right: 28px; bottom: 22px; display: flex; gap: 10px; }
+        .slot { width: 52px; height: 52px; border-radius: 10px; background: rgba(10,14,24,0.7);
+          border: 1px solid rgba(200,215,240,0.4); display: flex; align-items: center; justify-content: center;
+          flex-direction: column; color: #cfe0f5; box-shadow: 0 2px 12px rgba(0,0,0,0.45); }
+        .slot .glyph { font-size: 22px; line-height: 1; text-shadow: 0 0 8px rgba(140,200,255,0.8); }
+        .slot .key { font-size: 10px; opacity: 0.7; margin-top: 3px; letter-spacing: 0.5px; }
         #clock { position: absolute; top: 20px; right: 28px; color: rgba(225,235,250,0.85);
           font-size: 15px; letter-spacing: 1.5px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
         #title { position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
@@ -36,6 +43,10 @@ export class HUD {
       <div id="bars">
         <div class="bar" id="hp"><div class="fill"></div></div>
         <div class="bar" id="mp"><div class="fill"></div></div>
+      </div>
+      <div id="spells">
+        <div class="slot" id="slot-bolt"><div class="glyph">✦</div><div class="key">LMB / Z</div></div>
+        <div class="slot" id="slot-ward"><div class="glyph">◈</div><div class="key">RMB / X</div></div>
       </div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
