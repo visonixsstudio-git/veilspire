@@ -66,11 +66,16 @@ export class HUD {
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
           border: 1px solid rgba(190,210,235,0.25); }
+        #levelbadge { position: absolute; left: 28px; bottom: 66px; color: #ffd27a;
+          font-size: 13px; letter-spacing: 3px; text-shadow: 0 0 10px rgba(255,190,90,0.5); }
         #banner { position: absolute; left: 50%; top: 38%; transform: translateX(-50%);
           text-align: center; opacity: 0; transition: opacity 0.5s; pointer-events: none; }
         #banner .btitle { font-size: 40px; letter-spacing: 12px; color: #ffe6b0;
           font-variant: small-caps; text-shadow: 0 0 28px rgba(255,190,90,0.8); }
         #banner .bsub { font-size: 14px; letter-spacing: 3px; color: #cfe0f5; margin-top: 8px; }
+        #xpfloat { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%);
+          color: #9fd8ff; font-size: 16px; letter-spacing: 2px; opacity: 0;
+          text-shadow: 0 0 12px rgba(120,200,255,0.8); transition: opacity 0.3s, bottom 0.9s; }
         #flightbadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
           color: #cfe4ff; font-size: 13px; letter-spacing: 4px; opacity: 0; transition: opacity 0.3s;
           text-shadow: 0 0 12px rgba(120,190,255,0.9); }
@@ -114,7 +119,9 @@ export class HUD {
       <div id="target"><div class="tname"></div>
         <div class="ttrack"><div class="tfill"></div></div>
         <div class="tstate"></div></div>
+      <div id="levelbadge">LV 1</div>
       <div id="banner"><div class="btitle"></div><div class="bsub"></div></div>
+      <div id="xpfloat"></div>
       <div id="bossbar"><div class="bname">THE HOLLOW WARDEN</div>
         <div class="btrack"><div class="bfill"></div></div>
         <div class="bphase"></div></div>
@@ -144,9 +151,12 @@ export class HUD {
     this._targetPos = new THREE.Vector3();
     this._platePos = new THREE.Vector3();
     this.flightBadge = el.querySelector('#flightbadge');
+    this.progression = null;
+    this.levelBadge = el.querySelector('#levelbadge');
     this.bannerEl = el.querySelector('#banner');
     this.bannerTitle = el.querySelector('#banner .btitle');
     this.bannerSub = el.querySelector('#banner .bsub');
+    this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
     this.bossBar = el.querySelector('#bossbar');
     this.bossFill = el.querySelector('#bossbar .bfill');
@@ -171,6 +181,18 @@ export class HUD {
     this.toastEl.style.opacity = '1';
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => { this.toastEl.style.opacity = '0'; }, 2200);
+  }
+
+  floatXp(amount) {
+    this.xpFloat.textContent = `+${amount} XP`;
+    this.xpFloat.style.transition = 'none';
+    this.xpFloat.style.bottom = '200px';
+    this.xpFloat.style.opacity = '1';
+    requestAnimationFrame(() => {
+      this.xpFloat.style.transition = 'opacity 0.9s, bottom 1.2s';
+      this.xpFloat.style.bottom = '250px';
+      this.xpFloat.style.opacity = '0';
+    });
   }
 
   update(dt = 1 / 60) {
@@ -212,6 +234,10 @@ export class HUD {
     this.finisherEl.style.display =
       b && b.finisherReady && !b.finisherPlaying && !b.dead ? 'block' : 'none';
 
+    if (this.progression) {
+      const p = this.progression;
+      this.levelBadge.textContent = p.points > 0 ? `LV ${p.level}  ·  ${p.points} ✦` : `LV ${p.level}`;
+    }
     this.flightBadge.style.opacity = this.player.flying ? '0.9' : '0';
 
     if (this.spells) {

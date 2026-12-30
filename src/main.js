@@ -9,6 +9,7 @@ import { HollowWarden } from './combat/Boss.js';
 import { HUD } from './ui/HUD.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
+import { Progression } from './systems/Progression.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -26,22 +27,34 @@ hud.camera = engine.camera;
 
 player.onRespawn = () => {
   spells.lockTarget = null;
-  hud.banner('RETURNED TO THE GATE', 'Take a breath and try again');
+  hud.banner('RETURNED TO THE GATE', 'Level and talents retained');
 };
 const props = new PropManager(engine.scene, world);
 spells.props = props;
 const boss = new HollowWarden(engine.scene, world, spells, enemies);
 enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
 hud.boss = boss;
+const progression = new Progression(player);
+hud.progression = progression;
 
+// XP flows from every source of accomplishment
+progression.onLevelUp = (lvl) => {
+  hud.banner(`LEVEL ${lvl}`, 'A talent point awaits');
+};
+progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera);
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
 boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
 boss.onDefeated = () => {
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
+  progression.addXp(600, 'boss');
 };
 world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
+  progression.addXp(200, 'puzzle');
+};
+enemies.onEnemyKilled = (enemy) => {
+  progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
 };
 
 // Finisher cinematic: slow-motion orbit around the killing blow
