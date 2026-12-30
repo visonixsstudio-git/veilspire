@@ -12,6 +12,7 @@ import { Weather } from './world/Weather.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { Equipment } from './systems/Equipment.js';
+import { CharacterPanel } from './ui/CharacterPanel.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -38,8 +39,11 @@ enemies.enemies.push(boss); // spells and lock-on treat it as an enemy
 hud.boss = boss;
 const progression = new Progression(player);
 const inventory = new Inventory(player);
+const charPanel = new CharacterPanel(
+  container, progression, player, null, engine.input, inventory);
 inventory.onMessage = (msg) => hud.toast(msg);
 const equipment = new Equipment(player);
+charPanel.equipment = equipment;
 progression.equipment = equipment;
 progression.apply(); // fold gear into the mods now that it exists
 // Robes restyle the character for real
@@ -47,7 +51,7 @@ equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.
 // Every new piece is a collection milestone worth calling out
 equipment.onFound = (g) => {
   const c = equipment.collection;
-  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total}`);
+  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press I to equip`);
 };
 equipment.equip(equipment.equipped.robe); // apply the saved robe on load
 
@@ -55,7 +59,7 @@ hud.progression = progression;
 
 // XP flows from every source of accomplishment
 progression.onLevelUp = (lvl) => {
-  hud.banner(`LEVEL ${lvl}`, 'A talent point awaits');
+  hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera);
@@ -124,10 +128,12 @@ engine.addSystem({
     weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
     world.update(dt, elapsed, weather, player.position);
+    charPanel.update();
 
     // Chest: F to open when standing close, showers reagents and a potion
     const cav = world.cavern;
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
+    engine.input.suspended = charPanel.open;
     hud.setPrompt(nearChest ? 'F — open the warded chest' : null);
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       inventory.add('emberCap', 3);
