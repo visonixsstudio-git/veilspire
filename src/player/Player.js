@@ -1,0 +1,163 @@
+import * as THREE from 'three';
+import { WizardModel } from './WizardModel.js';
+
+// Third-person character controller: walk/sprint/jump/dodge with gravity,
+// terrain + collider collision, camera-relative movement, smooth turning.
+
+const WALK_SPEED = 4.2;
+const RUN_SPEED = 8.6;
+const ACCEL = 28;
+const JUMP_V = 8.5;
+const GRAVITY = 24;
+const DODGE_SPEED = 12.5;
+const DODGE_TIME = 0.48;
+const COYOTE = 0.12;
+
+export const PLAYER_START = Object.freeze({
+  x: 21,
+  z: 37,
+  facing: Math.PI,
+});
+
+export class Player {
+  constructor(scene, world, input, camera) {
+    this.world = world;
+    this.input = input;
+    this.camera = camera;
+
+    this.model = new WizardModel();
+    scene.add(this.model.root);
+
+    this.position = new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z);
+    this.position.y = world.groundHeight(this.position.x, this.position.z);
+    this.velocity = new THREE.Vector3();
+    this.facing = PLAYER_START.facing; // face the academy (north) at spawn
+    this.grounded = true;
+    this.coyoteTimer = 0;
+    this.dodgeTimer = 0;
+    this.dodgeDir = new THREE.Vector3();
+    this.radius = 0.42;
+    this.height = 1.75;
+
+    this._moveDir = new THREE.Vector3();
+    this._fwd = new THREE.Vector3();
+    this._right = new THREE.Vector3();
+  }
+
+  get isDodging() { return this.dodgeTimer > 0; }
+
+  update(dt) {
+    const input = this.input;
+
+    // Camera-relative input direction
+    this.camera.getWorldDirection(this._fwd);
+    this._fwd.y = 0;
+    this._fwd.normalize();
+    this._right.crossVectors(this._fwd, new THREE.Vector3(0, 1, 0)).multiplyScalar(-1);
+
+    // WASD and the arrow keys both drive movement
+    const right = input.isDown('KeyD') || input.isDown('ArrowRight');
+    const left = input.isDown('KeyA') || input.isDown('ArrowLeft');
+    const fwd = input.isDown('KeyW') || input.isDown('ArrowUp');
+    const back = input.isDown('KeyS') || input.isDown('ArrowDown');
+    const ix = (right ? 1 : 0) - (left ? 1 : 0);
+    const iz = (fwd ? 1 : 0) - (back ? 1 : 0);
+    this._moveDir.set(0, 0, 0)
+      .addScaledVector(this._fwd, iz)
+      .addScaledVector(this._right, -ix);
+    const hasInput = this._moveDir.lengthSq() > 0.001;
+    if (hasInput) this._moveDir.normalize();
+
+    const sprinting = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+    const m = this.mods;
+    const targetSpeed = hasInput
+      ? (sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED)
+      : 0;
+
+    // Dodge
+    if ((input.wasPressed('ControlLeft') || input.wasPressed('KeyQ')) && this.grounded && !this.isDodging) {
+      this.dodgeTimer = DODGE_TIME;
+      this.dodgeDir.copy(hasInput ? this._moveDir : this._fwd);
+    }
+
+    if (this.isDodging) {
+      this.dodgeTimer -= dt;
+      const t = 1 - this.dodgeTimer / DODGE_TIME;
+      const speed = DODGE_SPEED * (1 - t * 0.55);
+      this.velocity.x = this.dodgeDir.x * speed;
+      this.velocity.z = this.dodgeDir.z * speed;
+      this.facing = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
+    } else {
+      // Smooth horizontal acceleration
+      const vx = this._moveDir.x * targetSpeed;
+      const vz = this._moveDir.z * targetSpeed;
+      const t = 1 - Math.exp(-ACCEL * dt / Math.max(targetSpeed, WALK_SPEED));
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, vx, t);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, t);
+
+      // Face movement direction
+      if (hasInput) {
+        const targetYaw = Math.atan2(this._moveDir.x, this._moveDir.z);
+        let d = targetYaw - this.facing;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        this.facing += d * (1 - Math.exp(-12 * dt));
+      }
+    }
+
+    // Gravity + jump
+    if (this.grounded) {
+      this.coyoteTimer = COYOTE;
+    } else {
+      this.coyoteTimer -= dt;
+      this.velocity.y -= GRAVITY * dt;
+    }
+    if (input.wasPressed('Space') && this.coyoteTimer > 0 && !this.isDodging) {
+      this.velocity.y = JUMP_V;
+      this.grounded = false;
+      this.coyoteTimer = 0;
+    }
+
+    // Integrate
+    this.position.x += this.velocity.x * dt;
+    this.position.z += this.velocity.z * dt;
+    this.position.y += this.velocity.y * dt;
+
+    // Collide with world colliders (horizontal push-out)
+    this.world.resolveCollisions(this.position, this.radius, this.height);
+
+    // Terrain (recompute after collision push-out)
+    const groundNow = this.world.groundHeight(this.position.x, this.position.z, this.position.y);
+    if (this.position.y <= groundNow + 0.02) {
+      this.position.y = groundNow;
+      if (this.velocity.y < 0) this.velocity.y = 0;
+      this.grounded = true;
+    } else if (this.position.y > groundNow + 0.1) {
+      this.grounded = false;
+    }
+
+    // Drive model
+    this.model.root.position.copy(this.position);
+    this.model.root.rotation.y = this.facing;
+
+    const hSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    // Footsteps: fire when the stride phase crosses each half-cycle
+    if (this.grounded && hSpeed > 1.5) {
+      const stridePhase = Math.sin(this.model._phase);
+      if (this._lastStride !== undefined && Math.sign(stridePhase) !== Math.sign(this._lastStride)) {
+        this.audio?.footstep(this.position);
+      }
+      this._lastStride = stridePhase;
+    }
+    let mode = 'idle';
+    if (this.isDodging) mode = 'dodge';
+    else if (!this.grounded) mode = 'air';
+    else if (hSpeed > 0.3) mode = 'move';
+    this.model.animate(dt, {
+      mode,
+      speed01: THREE.MathUtils.clamp(hSpeed / RUN_SPEED, 0, 1),
+      dodgeT: this.isDodging ? 1 - this.dodgeTimer / DODGE_TIME : 0,
+      airV: this.velocity.y,
+    });
+  }
+}

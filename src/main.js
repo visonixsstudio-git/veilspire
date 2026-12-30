@@ -1,7 +1,7 @@
 import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
 import { Weather } from './world/Weather.js';
-import { WizardModel } from './player/WizardModel.js';
+import { Player } from './player/Player.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -9,14 +9,11 @@ const engine = new Engine(container);
 const world = new World(engine.scene);
 const weather = new Weather(engine.scene, engine.camera);
 
-const wizard = new WizardModel();
-wizard.root.position.set(21, world.groundHeight(21, 37), 37);
-wizard.root.rotation.y = 0.5;
-engine.scene.add(wizard.root);
+const player = new Player(engine.scene, world, engine.input, engine.camera);
 
-// Fixed view of the wizard until the camera can follow
-engine.camera.position.copy(wizard.root.position).add({ x: 0, y: 2, z: 5 });
-engine.camera.lookAt(21, wizard.root.position.y + 1.2, 37);
+// Fixed view of the gate until the camera can follow
+engine.camera.position.copy(player.position).add({ x: 0, y: 3, z: 9 });
+engine.camera.lookAt(player.position);
 
 // Refresh IBL environment as the sky changes (every ~6s real time)
 let envTimer = 0;
@@ -25,16 +22,16 @@ world.sky.refreshEnvironment(engine.renderer);
 
 engine.addSystem({
   update(dt, elapsed) {
-    weather.indoors = world.castle.isInsideHall(engine.camera.position);
+    weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
-    world.update(dt, elapsed, weather, engine.camera.position);
-    world.sky.setFocus(engine.camera.position);
-    wizard.animate(dt, { mode: 'idle' });
+    world.update(dt, elapsed, weather, player.position);
+    world.sky.setFocus(player.position);
     envTimer += dt;
     if (envTimer > 6) {
       envTimer = 0;
       world.sky.refreshEnvironment(engine.renderer);
     }
+    player.update(dt);
     // Cinematic grade follows the hour and the sky
     const elev = world.sky.sunElevation ?? 0.5;
     const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
