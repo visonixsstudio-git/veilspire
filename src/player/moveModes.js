@@ -17,6 +17,15 @@ export function canToggleFlight(flying, flightLockout) {
   return flying || flightLockout <= 0;
 }
 
+export function breakFlightOnHit({ flying, velocityY = 0 }) {
+  if (!flying) return { flying: false, velocityY, flightLockout: 0 };
+  return {
+    flying: false,
+    velocityY: Math.min(velocityY, -4.5),
+    flightLockout: 1.4,
+  };
+}
+
 export function canStartClimb({ flying, swimming, climbTimer }) {
   return !flying && !swimming && (climbTimer ?? 0) <= 0;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WizardModel } from './WizardModel.js';
 import {
-  SWIM_LEVEL_OFFSET, shouldStartSwim, canToggleFlight,
+  SWIM_LEVEL_OFFSET, shouldStartSwim, canToggleFlight, breakFlightOnHit,
   canStartClimb, shouldMantle, shouldReleaseAtGround, locomotionMode,
 } from './moveModes.js';
 
@@ -37,6 +37,7 @@ export class Player {
 
     this.position = new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z);
     this.position.y = world.groundHeight(this.position.x, this.position.z);
+    this.startPosition = this.position.clone();
     this.velocity = new THREE.Vector3();
     this.facing = PLAYER_START.facing; // face the academy (north) at spawn
     this.grounded = true;
@@ -46,7 +47,12 @@ export class Player {
     this.radius = 0.42;
     this.height = 1.75;
     this.flying = false;
-    this.flightLockout = 0; // seconds until you can take off again
+    this.flightLockout = 0; // set when a hit knocks you out of the sky
+
+    this.health = 100;
+    this.maxHealth = 100;
+    this.mana = 100;
+    this.maxMana = 100;
 
     this._moveDir = new THREE.Vector3();
     this._fwd = new THREE.Vector3();
@@ -263,6 +269,9 @@ export class Player {
       this.grounded = false;
     }
 
+    // Mana regen
+    this.mana = Math.min(this.maxMana, this.mana + dt * 12 * (this.mods?.manaRegen ?? 1));
+
     // Drive model
     this.model.root.position.copy(this.position);
     this.model.root.rotation.y = this.facing;
@@ -312,6 +321,62 @@ export class Player {
       return { nx: -dx / len, nz: -dz / len, topY: b.max.y };
     }
     return null;
+  }
+
+  spendMana(cost) {
+    if (this.mana < cost) return false;
+    this.mana -= cost;
+    return true;
+  }
+
+  respawnAtStart() {
+    // Death only resets the temporary combat and movement state. Progression,
+    // talents, equipment, inventory and world state live in their own systems
+    // and intentionally remain untouched.
+    this.health = this.maxHealth;
+    this.mana = this.maxMana;
+    this.position.copy(this.startPosition);
+    this.position.y = this.world.groundHeight(
+      this.startPosition.x,
+      this.startPosition.z,
+      this.startPosition.y,
+    );
+    this.velocity.set(0, 0, 0);
+    this.facing = PLAYER_START.facing;
+    this.grounded = true;
+    this.coyoteTimer = 0;
+    this.dodgeTimer = 0;
+    this.flying = false;
+    this.flightLockout = 0;
+    this.climbing = false;
+    this.climbTimer = 0;
+    this.swimming = false;
+    this.model.root.position.copy(this.position);
+    this.model.root.rotation.y = this.facing;
+    this.onRespawn?.();
+  }
+
+  takeDamage(amount) {
+    if (this.isDodging) return; // dodge i-frames
+    this.health = Math.max(0, this.health - amount);
+    this.onDamaged?.(amount);
+    if (this.health <= 0) {
+      this.respawnAtStart();
+      return;
+    }
+    // A hit breaks the spell that holds you up: you drop, and have to get
+    // back on the ground before you can take off again. Flight stops being
+    // a way to ignore a fight.
+    if (this.flying) {
+      const result = breakFlightOnHit({
+        flying: this.flying,
+        velocityY: this.velocity.y,
+      });
+      this.flying = result.flying;
+      this.velocity.y = result.velocityY;
+      this.flightLockout = result.flightLockout;
+      this.onFlightBroken?.();
+    }
   }
 
   get moveMode() {
