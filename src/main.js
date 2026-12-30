@@ -23,6 +23,7 @@ import { ShopPanel } from './ui/ShopPanel.js';
 import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
+import { Minimap } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
 
 const container = document.getElementById('app');
@@ -145,6 +146,7 @@ progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
 const quests = new QuestSystem(container, player, npcs, engine.input);
 dialogue.ctx.quests = quests; // the tree drives the objective tracker
+const minimap = new Minimap(container, { player });
 quests.onReward = (xp) => {
   progression.addXp(xp, 'quest');
   karma.praise(18, 'quest');
@@ -248,6 +250,7 @@ engine.addSystem({
     caches.update(dt, elapsed);
     plants.update(dt, elapsed);
     quests.update();
+    minimap.update(dt);
     charPanel.update();
 
     // Chest: F to open when standing close, showers reagents and a potion
