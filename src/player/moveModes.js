@@ -12,3 +12,15 @@ export function shouldStartSwim({
   if (swimming || !isDeepWater(groundY, waterLevel)) return false;
   return y < waterLevel - SWIM_LEVEL_OFFSET + 0.05;
 }
+
+export function canStartClimb({ swimming, climbTimer }) {
+  return !swimming && (climbTimer ?? 0) <= 0;
+}
+
+export function shouldMantle(y, topY) {
+  return y > topY - 0.35;
+}
+
+export function shouldReleaseAtGround(wantDown, y, groundY) {
+  return !!(wantDown && y <= groundY + 0.05);
+}

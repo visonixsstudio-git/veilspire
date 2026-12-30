@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { WizardModel } from './WizardModel.js';
-import { SWIM_LEVEL_OFFSET, shouldStartSwim } from './moveModes.js';
+import {
+  SWIM_LEVEL_OFFSET, shouldStartSwim,
+  canStartClimb, shouldMantle, shouldReleaseAtGround,
+} from './moveModes.js';
 
 // Third-person character controller: walk/sprint/jump/dodge with gravity,
 // terrain + collider collision, camera-relative movement, smooth turning.
@@ -69,6 +72,66 @@ export class Player {
       .addScaledVector(this._right, -ix);
     const hasInput = this._moveDir.lengthSq() > 0.001;
     if (hasInput) this._moveDir.normalize();
+
+    // Climbing: face a wall, hold forward against it and press Space to grab.
+    // Holding forward then hauls you up; cresting the top mantles you over.
+    this.climbTimer = Math.max(0, (this.climbTimer ?? 0) - dt);
+    if (this.climbing) {
+      const wall = this.findClimbable();
+      const wantUp = input.isDown('KeyW') || input.isDown('ArrowUp');
+      const wantDown = input.isDown('KeyS') || input.isDown('ArrowDown');
+      if (!wall || input.wasPressed('Space') || input.wasPressed('KeyQ')) {
+        // Let go — a small hop off the wall
+        this.climbing = false;
+        this.climbTimer = 0.35;
+        this.velocity.y = 3.0;
+        this.velocity.x = -Math.sin(this.facing) * 3;
+        this.velocity.z = -Math.cos(this.facing) * 3;
+      } else {
+        this.velocity.set(0, 0, 0);
+        if (wantUp) this.position.y += 2.6 * dt;
+        else if (wantDown) this.position.y -= 3.2 * dt;
+        // Hug the wall
+        this.position.x += (wall.nx * 0.02);
+        this.position.z += (wall.nz * 0.02);
+        // nx/nz point from the player into the wall — face that way, or the
+        // next probe looks backwards and the grab is lost immediately
+        this.facing = Math.atan2(wall.nx, wall.nz);
+        // Mantle over the top
+        if (shouldMantle(this.position.y, wall.topY)) {
+          this.climbing = false;
+          this.climbTimer = 0.4;
+          // Step forward onto the ledge (nx/nz point into the wall)
+          this.position.y = wall.topY + 0.05;
+          this.position.x += wall.nx * 1.1;
+          this.position.z += wall.nz * 1.1;
+          this.velocity.set(0, 0, 0);
+          this.grounded = true;
+          this.audio?.footstep(this.position);
+        }
+        // Only let go at the bottom when actively climbing down — otherwise
+        // grabbing a wall while standing on the ground releases instantly.
+        const groundY = this.world.groundHeight(this.position.x, this.position.z);
+        if (shouldReleaseAtGround(wantDown, this.position.y, groundY)) {
+          this.climbing = false;
+        }
+        this.model.root.position.copy(this.position);
+        this.model.root.rotation.y = this.facing;
+        this.model.animate(dt, { mode: 'climb', speed01: wantUp ? 1 : 0 });
+        return;
+      }
+    } else if (input.wasPressed('Space')
+        && canStartClimb({
+          swimming: this.swimming,
+          climbTimer: this.climbTimer,
+        })) {
+      const wall = this.findClimbable();
+      if (wall) {
+        this.climbing = true;
+        this.velocity.set(0, 0, 0);
+        this.audio?.footstep(this.position);
+      }
+    }
 
     // Swim detection: deep water underfoot and body at/below the surface
     const ground = this.world.groundHeight(this.position.x, this.position.z, this.position.y);
@@ -187,5 +250,29 @@ export class Player {
       dodgeT: this.isDodging ? 1 - this.dodgeTimer / DODGE_TIME : 0,
       airV: this.velocity.y,
     });
+  }
+
+  // A box collider just ahead whose top is above head height is climbable.
+  // Returns the surface normal pointing back at the player, plus its top.
+  findClimbable() {
+    const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+    const probeX = this.position.x + fx * 0.75;
+    const probeZ = this.position.z + fz * 0.75;
+    for (const c of this.world.collidersNear(probeX, probeZ, 1.4)) {
+      if (c.type !== 'box') continue;
+      const b = c.box;
+      // Needs real height to grab, but once climbing we must keep holding on
+      // right up to the lip — otherwise we let go just before the mantle.
+      if (b.max.y < this.position.y + (this.climbing ? -0.2 : 1.4)) continue;
+      if (b.min.y > this.position.y + 1.2) continue;       // starts above reach
+      const cx = Math.max(b.min.x, Math.min(probeX, b.max.x));
+      const cz = Math.max(b.min.z, Math.min(probeZ, b.max.z));
+      if (Math.hypot(probeX - cx, probeZ - cz) > 0.45) continue;
+      // Outward normal from the box face nearest the player
+      const dx = this.position.x - cx, dz = this.position.z - cz;
+      const len = Math.hypot(dx, dz) || 1;
+      return { nx: -dx / len, nz: -dz / len, topY: b.max.y };
+    }
+    return null;
   }
 }
