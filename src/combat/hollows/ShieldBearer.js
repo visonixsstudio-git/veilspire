@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Hollow } from './Hollow.js';
-import { BARK, GLOW, LEAF, PALE, part } from './HollowBody.js';
+import { BARK, GLOW, LEAF, PALE, part, upright } from './HollowBody.js';
 import { GUARD, blockBlow } from '../combatMath.js';
 import { isFacing, yawTo } from '../tactics.js';
 
@@ -39,7 +39,7 @@ function dress(root, { armL, armR, head }) {
 export class ShieldBearer extends Hollow {
   constructor(scene, world, x, z) {
     super(scene, world, x, z, {
-      kind: 'shield', glow: MOSS, dress, notice: 30, turnSpeed: 1.9, weight: 0.4,
+      kind: 'shield', glow: MOSS, build: upright(dress), notice: 30, turnSpeed: 1.9, weight: 0.4,
     });
     this.group.scale.setScalar(1.14);
     this.guard = GUARD;

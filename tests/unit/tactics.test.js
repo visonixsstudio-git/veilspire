@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  behind, closestOnPath, isFacing, leadTarget, rangeStep, turnToward, yawTo,
+  behind, closestOnPath, isFacing, leadTarget, rangeStep, ringSpot, turnToward, yawTo,
 } from '../../src/combat/tactics.js';
 import { canSee, insideCollider } from '../../src/combat/sight.js';
 
@@ -32,6 +32,14 @@ describe('tactics', () => {
 
   it('hides on the far side of its cover', () => {
     assert.deepEqual(behind({ x: 0, z: 10 }, { x: 0, z: 0 }, 5), { x: 0, z: 15 });
+  });
+
+  it('shares a ring out evenly', () => {
+    const spots = [0, 1, 2, 3].map((i) => ringSpot({ x: 1, z: 1 }, 4, i, 4));
+    near(spots.reduce((sum, s) => sum + s.x, 0) / 4, 1);
+    near(spots.reduce((sum, s) => sum + s.z, 0) / 4, 1);
+    for (const s of spots) near(Math.hypot(s.x - 1, s.z - 1), 4);
+    near(Math.hypot(spots[0].x - spots[1].x, spots[0].z - spots[1].z), 4 * Math.SQRT2);
   });
 
   it('aims ahead of someone who is running', () => {

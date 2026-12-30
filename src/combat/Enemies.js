@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Lairs } from './Lairs.js';
 import { KINDS, chestOf } from './kinds.js';
 import { insideCollider } from './sight.js';
-import { closestOnPath } from './tactics.js';
+import { closestOnPath, ringSpot } from './tactics.js';
 import { HollowArcher } from './hollows/Archer.js';
+import { Gnawling } from './hollows/Gnawling.js';
 import { ShieldBearer } from './hollows/ShieldBearer.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
@@ -443,7 +444,16 @@ export class StoneGolem {
 
 const MAKE = {
   wisp: WispFiend, golem: StoneGolem, archer: HollowArcher, shield: ShieldBearer,
+  gnawling: Gnawling,
 };
+
+// Room for a whole pack around one spot
+const nest = (x, z, count) => Array.from({ length: count }, (_, i) => {
+  const spot = ringSpot({ x, z }, 3.2, i, count);
+  return ['gnawling', spot.x, spot.z];
+});
+
+const LUNGES = 2; // how many of a pack may go for the player at once
 
 // How an enemy's shot looks and what it does. Wisps throw this one, and so do
 // people who have been given a reason to.
@@ -474,6 +484,8 @@ export class EnemyManager {
       // The Hollow hold the eastern woods and the road to the old stones
       ['shield', 116, -50], ['archer', 120, -60], ['archer', 127, -51],
       ['shield', -138, -20], ['archer', -150, -20], ['archer', -142, -29],
+      // Gnawlings nest in the long grass, never fewer than five together
+      ...nest(18, 104, 6), ...nest(-160, 150, 7),
     ], (kind, x, z) => {
       const enemy = new MAKE[kind](scene, world, x, z);
       enemy.field = this;
@@ -503,6 +515,25 @@ export class EnemyManager {
       }
       enemy.coverAlly = best;
     }
+  }
+
+  // Every gnawling in the fight gets a place in the ring around the player
+  _assignRing() {
+    const pack = this.enemies.filter(
+      (e) => e.kind === 'gnawling' && !e.dead && e.state === 'fight',
+    );
+    pack.forEach((gnawling, i) => {
+      gnawling.place = i;
+      gnawling.packSize = pack.length;
+    });
+    this.lunging = pack.filter((e) => e.lunging).length;
+  }
+
+  // Asked by a gnawling that would like to bite
+  mayLunge() {
+    if (this.lunging >= LUNGES) return false;
+    this.lunging++;
+    return true;
   }
 
   // Golem ground slam: shockwave ring, debris, camera kick, radial damage
@@ -570,6 +601,7 @@ export class EnemyManager {
   update(dt, elapsed) {
     this.enemies.push(...this.lairs.update(dt, this.player.position));
     this._assignCover();
+    this._assignRing();
     const fireBolt = (o, v, owner) => this.fireEnemyBolt(o, v, owner);
     const burst = (p, n, s, c) => this.spells.spawnBurst(p, n, s, c);
     for (let i = this.enemies.length - 1; i >= 0; i--) {

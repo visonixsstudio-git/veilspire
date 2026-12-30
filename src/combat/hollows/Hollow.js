@@ -13,7 +13,7 @@ const LEASH = 55;   // how far from home a chase may lead
 const HIDDEN = 120; // further than this they are neither drawn nor moved
 
 export class Hollow {
-  constructor(scene, world, x, z, { kind, glow, dress, notice = 32, turnSpeed = 6, weight = 0.7 }) {
+  constructor(scene, world, x, z, { kind, glow, build, notice = 32, turnSpeed = 6, weight = 0.7 }) {
     this.kind = kind;
     this.scene = scene;
     this.world = world;
@@ -22,7 +22,7 @@ export class Hollow {
     this.weight = weight; // how far a shove moves them; less is heavier
     this.field = null; // the EnemyManager, set as soon as this one is made
 
-    this.body = new HollowBody(kind, glow, dress);
+    this.body = new HollowBody(kind, glow, build);
     this.group = this.body.root;
     this.home = { x, z };
     this.position = new THREE.Vector3(x, world.groundHeight(x, z), z);
@@ -40,6 +40,7 @@ export class Hollow {
     this.deathTimer = 0;
     this.strollTimer = Math.random() * 4;
     this.stroll = null;
+    this.lift = 0; // off the ground, in the middle of a leap
     this.dead = false;
     this.removed = false;
     this.knockback = new THREE.Vector3();
@@ -189,6 +190,7 @@ export class Hollow {
       this.group.rotation.z = this.staggerTimer > 0 ? Math.sin(elapsed * 26) * 0.09 : 0;
     }
     this.group.position.copy(this.position);
+    this.group.position.y += this.lift;
     this.group.rotation.y = this.facing;
   }
 

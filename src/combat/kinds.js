@@ -29,6 +29,10 @@ export const KINDS = {
     name: 'Hollow shieldbearer', hp: 150, chest: 1.3, girth: 0.9, plate: 2.8, quiet: 360,
     xp: 65, virtue: 3, crowns: 28, herb: 0.4, cover: true,
   },
+  gnawling: {
+    name: 'Gnawling', hp: 24, chest: 0.4, girth: 0.6, plate: 1.2, quiet: 260,
+    xp: 10, virtue: 0.5, crowns: 4, herb: 0.15,
+  },
   // Its rewards are paid when the Warden is defeated, see main.js
   boss: { name: 'The Hollow Warden', chest: 1.8, girth: 1.6, plate: 4 },
 };

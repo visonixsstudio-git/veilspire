@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Hollow } from './Hollow.js';
-import { BARK, GLOW, LEAF, PALE, part } from './HollowBody.js';
+import { BARK, GLOW, LEAF, PALE, part, upright } from './HollowBody.js';
 import { canSee } from '../sight.js';
 import { behind, flatDistance, leadTarget, rangeStep } from '../tactics.js';
 
@@ -44,7 +44,7 @@ function dress(root, { armL, armR, head }) {
 
 export class HollowArcher extends Hollow {
   constructor(scene, world, x, z) {
-    super(scene, world, x, z, { kind: 'archer', glow: AMBER, dress, notice: 38 });
+    super(scene, world, x, z, { kind: 'archer', glow: AMBER, build: upright(dress), notice: 38 });
     this.cooldown = 1 + Math.random() * 1.5;
     this.draw = 0; // seconds the bow has been drawn for
     this.drawing = false;

@@ -31,6 +31,13 @@ export function behind(cover, threat, gap) {
   };
 }
 
+// One place in a ring around someone. A pack that shares a ring out between
+// them ends up on every side at once.
+export function ringSpot(centre, radius, index, count, turn = 0) {
+  const angle = turn + (index / Math.max(count, 1)) * Math.PI * 2;
+  return { x: centre.x + Math.cos(angle) * radius, z: centre.z + Math.sin(angle) * radius };
+}
+
 // Where to aim so that a shot meets a moving target. Leading by all of it would
 // be unfair, so `skill` says how much of the way there the archer gets.
 export function leadTarget(from, target, velocity, speed, skill = 1) {

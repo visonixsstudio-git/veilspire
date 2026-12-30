@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatics } from '../../util/mergeStatics.js';
 
-// The Hollow: people of root and bark that grew up around whatever the Warden
+// The Hollow: things of root and bark that grew up around whatever the Warden
 // lost in the deep wood. One body is built for each kind, merged down to a mesh
 // per limb, and every one that walks the valley is a copy sharing its shapes.
 
@@ -42,16 +42,22 @@ function limb(joint, length, thick) {
     [0, -length * 0.74, 0.02], [-0.08, 0, -0.04]);
 }
 
-function build(dress) {
-  const root = new THREE.Group();
+// Named joints for limbs to hang from
+export function addJoints(root, places) {
   const joints = {};
-  for (const [name, at] of Object.entries(JOINTS)) {
+  for (const [name, at] of Object.entries(places)) {
     const joint = new THREE.Group();
     joint.name = name;
     joint.position.set(...at);
     root.add(joint);
     joints[name] = joint;
   }
+  return joints;
+}
+
+// The upright kind. `dress` adds whatever sets one sort apart from another.
+export const upright = (dress) => (root) => {
+  const joints = addJoints(root, JOINTS);
 
   // Trunk: two knots of wood, split down the front with the light showing
   part(root, new THREE.CylinderGeometry(0.33, 0.2, 0.62, 7), BARK, [0, 1.24, 0]);
@@ -68,18 +74,25 @@ function build(dress) {
   }
 
   dress(root, joints);
-  // Limbs move against each other, so each keeps its own meshes
-  for (const joint of Object.values(joints)) mergeStatics(joint, { descend: false });
-  mergeStatics(root, { descend: false });
-  return root;
-}
+};
 
 const templates = new Map();
 
+function template(kind, build) {
+  if (!templates.has(kind)) {
+    const root = new THREE.Group();
+    build(root);
+    // Limbs move against each other, so each keeps its own meshes
+    for (const joint of root.children.filter((o) => o.name)) mergeStatics(joint, { descend: false });
+    mergeStatics(root, { descend: false });
+    templates.set(kind, root);
+  }
+  return templates.get(kind);
+}
+
 export class HollowBody {
-  constructor(kind, glow, dress) {
-    if (!templates.has(kind)) templates.set(kind, build(dress));
-    this.root = templates.get(kind).clone();
+  constructor(kind, glow, build) {
+    this.root = template(kind, build).clone();
     this.glowColor = glow;
     this.bark = BARK.clone();
     this.glow = GLOW.clone();
@@ -88,7 +101,8 @@ export class HollowBody {
       if (o.material === BARK) o.material = this.bark;
       else if (o.material === GLOW) o.material = this.glow;
     });
-    for (const name of Object.keys(JOINTS)) this[name] = this.root.getObjectByName(name);
+    // Each joint is known by its name: body.legL, body.head
+    for (const joint of this.root.children) if (joint.name) this[joint.name] = joint;
     this.stride = 0;
   }
 
@@ -102,6 +116,7 @@ export class HollowBody {
   }
 
   swingArms() {
+    if (!this.armL) return;
     this.armL.rotation.set(-this.legL.rotation.x * 0.8, 0, -0.12);
     this.armR.rotation.set(-this.legR.rotation.x * 0.8, 0, 0.12);
   }
