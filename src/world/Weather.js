@@ -238,7 +238,7 @@ export class Weather {
 
     // Wind audio follows weather
     if (this.audio) {
-      this.audio.windGain.gain.value = 0.05 + this.cur.rain * 0.06 + this.cur.cloud * 0.03
+      this.audio.windGain.gain.value = this.underground ? 0.012 : 0.05 + this.cur.rain * 0.06 + this.cur.cloud * 0.03
         + this.frost * (0.04 + this.squall * 0.2);
     }
   }

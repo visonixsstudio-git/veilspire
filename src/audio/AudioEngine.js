@@ -137,8 +137,16 @@ export class AudioEngine {
     this.rushFilter.frequency.setTargetAtTime(700 + speed01 * 1500, t, 0.18);
   }
 
-  // dayness 0..1 controls bird likelihood; wind strength varies with weather later
-  update(dt, dayness = 1) {
+  // dayness 0..1 controls bird likelihood; wind strength varies with weather later.
+  // Underground there are no birds and no wind, only water finding its way down.
+  update(dt, dayness = 1, underground = false) {
+    if (underground) {
+      this._dripTimer = (this._dripTimer ?? 1) - dt;
+      if (this._dripTimer > 0) return;
+      this._dripTimer = 1.5 + Math.random() * 5;
+      if (this.ctx.state === 'running') this._drip();
+      return;
+    }
     this._birdTimer -= dt;
     if (this._birdTimer <= 0) {
       this._birdTimer = 3 + Math.random() * 9;
@@ -151,6 +159,23 @@ export class AudioEngine {
     g.setValueAtTime(0.0001, t0);
     g.exponentialRampToValueAtTime(peak, t0 + attack);
     g.exponentialRampToValueAtTime(0.0001, t0 + attack + decay);
+  }
+
+  _drip() {
+    const t = this.ctx.currentTime;
+    const pitch = 700 + Math.random() * 900;
+    // The drop, and the hall answering
+    for (const [later, loud] of [[0, 0.07], [0.19, 0.03], [0.41, 0.012]]) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.connect(g);
+      g.connect(this.master);
+      o.frequency.setValueAtTime(pitch, t + later);
+      o.frequency.exponentialRampToValueAtTime(pitch * 1.9, t + later + 0.05);
+      this._env(g, t + later, 0.004, loud, 0.09);
+      o.start(t + later);
+      o.stop(t + later + 0.2);
+    }
   }
 
   _chirp() {
@@ -227,7 +252,7 @@ export class AudioEngine {
   // Snow creaks a little longer than earth, and ice clicks
   footstep(pos = null, surface = 'ground') {
     const [pitch, loud, decay] = {
-      snow: [1500, 1.15, 0.13], ice: [3400, 0.6, 0.035],
+      snow: [1500, 1.15, 0.13], ice: [3400, 0.6, 0.035], stone: [1100, 0.9, 0.05],
     }[surface] ?? [500, 1, 0.07];
     if (this.ctx.state !== 'running') return;
     const out = this._dest(pos);

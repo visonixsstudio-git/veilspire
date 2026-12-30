@@ -135,6 +135,7 @@ export class Player {
         return;
       }
     } else if (input.wasPressed('Space')
+        && this.world.isOpenSky?.(this.position) !== false
         && canStartClimb({
           flying: this.flying,
           swimming: this.swimming,
@@ -150,7 +151,11 @@ export class Player {
 
     // Magical flight: G toggles. Cancels swim/dodge, disables gravity.
     if (this.flightLockout > 0) this.flightLockout -= dt;
-    if (input.wasPressed('KeyG')
+    const cramped = this.world.isOpenSky?.(this.position) === false;
+    if (cramped) {
+      this.flying = false;
+      if (input.wasPressed('KeyG')) this.onNoRoomToFly?.();
+    } else if (input.wasPressed('KeyG')
         && canToggleFlight(this.flying, this.flightLockout)) {
       this.flying = !this.flying;
       if (this.flying) {

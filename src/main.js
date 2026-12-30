@@ -187,6 +187,7 @@ const warmth = new Warmth(player);
 player.warmth = warmth;
 const coldGauge = new ColdGauge(document.getElementById('hud'), warmth);
 const { cairns } = world.frostpeak;
+const { catacombs } = world;
 weather.onSquall = () => hud.toast('The wind is getting up — find a fire');
 warmth.onStage = (stage, colder) => {
   if (!colder) return;
@@ -199,6 +200,21 @@ const footprints = new Footprints(engine.scene, drawnHeight);
 player.onStep = (surface) => {
   if (surface === 'snow') footprints.add(player.position, player.facing);
 };
+
+// Up or down the stair under the graveyard
+player.onNoRoomToFly = () => hud.toast('There is no room for a broom down here');
+function takeStair({ to }) {
+  const down = catacombs.isInside(to);
+  slumber.sleep(down ? 'Down, and further down' : 'Up, into the air', () => {
+    player.position.set(to.x, world.groundHeight(to.x, to.z), to.z);
+    player.velocity.set(0, 0, 0);
+    player.facing = to.facing;
+    player.flying = false;
+    camera.snapToPlayer();
+    spells.lockTarget = null;
+    autosave.mark();
+  }, () => { if (down) hud.banner('THE CATACOMBS', 'Mind the ones who are not resting'); });
+}
 
 // A bed for the night. Whoever is still being chased is not going to sleep.
 const MORNING = 7;
@@ -546,7 +562,8 @@ engine.addSystem({
     }
     autosave.update(rawDt);
     weather.indoors = world.castle.isInsideHall(player.position)
-      || world.frostpeak.isInside(player.position);
+      || world.frostpeak.isInside(player.position) || catacombs.isInside(player.position);
+    weather.underground = catacombs.isInside(player.position);
     const { x, y, z } = player.position;
     weather.frost = frostAt(x, z, y);
     weather.update(dt, elapsed);
@@ -601,6 +618,8 @@ engine.addSystem({
       ? null : npcs.nearestSpeaker(player.position);
     const bed = (nearChest || body || cache || plant || professor || merchant || villager || speaker)
       ? null : world.frostpeak.highrest.nearestBed(player.position);
+    const stair = (nearChest || body || cache || plant || professor || merchant || villager || speaker || bed)
+      ? null : catacombs.stairNear(player.position);
     const offer = shop.open ? null
       : nearChest ? 'open the warded chest'
       : body ? 'search the body'
@@ -610,7 +629,9 @@ engine.addSystem({
       : merchant ? 'trade with Bramwell'
       : villager ? `speak with ${villager.fullName}`
       : speaker ? 'speak'
-      : bed ? 'sleep until morning' : null;
+      : bed ? 'sleep until morning'
+      : stair ? (catacombs.isInside(player.position) ? 'climb back up' : 'go down into the catacombs')
+      : null;
     const cold = offer || shop.open ? null : cairns.nearestCold(player.position);
     hud.setPrompt(offer ? `${bindings.name('KeyF')} — ${offer}`
       : cold ? `${bindings.name('KeyR')} — light the cairn` : null);
@@ -637,6 +658,8 @@ engine.addSystem({
       npcs.converse(speaker);
     } else if (bed && engine.input.wasPressed('KeyF')) {
       sleepUntilMorning();
+    } else if (stair && engine.input.wasPressed('KeyF')) {
+      takeStair(stair);
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       worldState.set('chestLooted');
@@ -671,8 +694,9 @@ engine.addSystem({
     props.update(dt, (p, n, s, c, l) => spells.spawnBurst(p, n, s, c, l), audio, enemies);
     world.sky.setFocus(player.position);
     const elev = world.sky.sunElevation ?? 0.5;
-    const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
-    audio.update(dt, dayness);
+    const underground = catacombs.isInside(player.position);
+    const dayness = underground ? 0.5 : Math.max(0, Math.min(1, (elev + 0.05) * 4));
+    audio.update(dt, dayness, underground);
     // Flight: rushing air scaled by speed, and a thin ribbon of sparks so the
     // sense of speed reads visually as well as audibly
     const flySpeed01 = player.flying
@@ -688,7 +712,7 @@ engine.addSystem({
     }
     audio.setListener(engine.camera, engine.camera.getWorldDirection(listenerDir));
     // Cinematic grade follows the hour and the sky
-    const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
+    const duskness = underground ? 0 : Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, Math.min(1, weather.cur.snow));
   },
   lateUpdate(dt, elapsed) {
@@ -766,7 +790,7 @@ if (import.meta.env.DEV) {
   window.__game = {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, bestiary, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
-    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile, warmth, cairns,
+    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile, warmth, cairns, catacombs,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);

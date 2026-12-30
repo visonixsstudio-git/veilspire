@@ -131,6 +131,9 @@ export class Sky {
     this._pmrem = null;
   }
 
+  // How much of the sky gets into everything else
+  get _ambient() { return this.underground ? 0.16 : 0.75; }
+
   // Build/refresh scene.environment from the sky dome so PBR materials get
   // real image-based ambient + specular. Called periodically (cheap: 64px).
   refreshEnvironment(renderer) {
@@ -145,7 +148,7 @@ export class Sky {
     const rt = this._pmrem.fromScene(this._envScene, 0.04, 0.1, 2000); // far must cover the dome
     const old = this.scene.environment;
     this.scene.environment = rt.texture;
-    this.scene.environmentIntensity = 0.75;
+    this.scene.environmentIntensity = this._ambient;
     if (old) old.dispose();
     if (this._envRT) this._envRT.dispose();
     this._envRT = rt;
@@ -227,5 +230,14 @@ export class Sky {
       this.hemi.intensity *= (1 - interior * 0.45);
     }
     this.scene.fog.density = density;
+    this.scene.environmentIntensity = this._ambient;
+    // Down among the dead it is always the same hour
+    if (this.underground) {
+      this.sun.intensity = 0;
+      this.hemi.intensity = 0.8;
+      this.hemi.color.setHex(0x59627c);
+      this.scene.fog.color.setHex(0x07070b);
+      this.scene.fog.density = 0.024;
+    }
   }
 }
