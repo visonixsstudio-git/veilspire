@@ -1,5 +1,6 @@
 import { ringSpot } from './tactics.js';
 import { SHELVES } from '../world/frostpeak/mountain.js';
+import { inRoom } from '../world/catacombs/plan.js';
 
 // Where the Hollow have settled, as plain data. A camp fights as one, and fills
 // again only after everyone in it has fallen and it has stood empty a while.
@@ -7,6 +8,7 @@ import { SHELVES } from '../world/frostpeak/mountain.js';
 //   keepers  [kind, x, z] measured from the middle of the camp
 //   purse    crowns for clearing it, on top of what its keepers carried
 //   fire     what burns in the middle; nests have none
+//   buried   down in the catacombs, where there are already furnishings
 //   rime     made of ice and bones instead of brambles, for up on Frostpeak
 
 // A pack asleep in a ring
@@ -59,5 +61,18 @@ export const CAMPS = [
   {
     id: 'windward', name: 'The Windward Pack', x: -494, z: -418, rime: true,
     keepers: [...nest(3, 'hound'), ['rimecaller', 0, -6]], purse: 120, xp: 150,
+  },
+  {
+    id: 'hall', name: 'The Hall of Names', ...inRoom('hall'), buried: true,
+    keepers: [['guard', -3.5, -5], ['guard', 3.5, -5]], purse: 40, xp: 50,
+  },
+  {
+    id: 'ossuary', name: 'The Ossuary', ...inRoom('ossuary'), buried: true,
+    keepers: [['guard', -3, -5], ['guard', 2, 3], ['guard', -8, 2], ['guard', 1, 8]],
+    purse: 90, xp: 110,
+  },
+  {
+    id: 'vault', name: 'The Merchants’ Vault', ...inRoom('vault'), buried: true,
+    keepers: [['guard', -3, 0], ['guard', 3, 0]], purse: 140, xp: 70,
   },
 ];

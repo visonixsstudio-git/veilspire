@@ -332,11 +332,12 @@ enemies.onEnemyKilled = (enemy) => {
 };
 
 enemies.onCampCleared = (camp) => {
-  hud.banner(camp.name.toUpperCase(), `Cleared — ${camp.purse} crowns among the roots`);
+  hud.banner(camp.name.toUpperCase(), `Cleared — ${camp.purse} crowns among the ${camp.buried ? 'bones' : 'roots'}`);
   audio.castWhoosh(0.6, camp.position);
   progression.addXp(camp.xp, 'camp');
   inventory.addCrowns(camp.purse);
-  quests.record('clear', 'camp', { hour: world.sky.timeOfDay });
+  // The dead are not camping
+  if (!camp.buried) quests.record('clear', 'camp', { hour: world.sky.timeOfDay });
   autosave.mark();
 };
 

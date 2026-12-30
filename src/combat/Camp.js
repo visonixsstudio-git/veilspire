@@ -25,7 +25,7 @@ export class Camp {
     const height = (x, z) => world.groundHeight(this.x + x, this.z + z) - this.position.y;
 
     if (this.fire) this._buildHearth(root, height);
-    else this._buildNest(root, height);
+    else if (!this.buried) this._buildNest(root, height);
     mergeStatics(root, { descend: false });
     scene.add(root);
     this.root = root;

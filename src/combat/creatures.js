@@ -80,6 +80,17 @@ export const CREATURES = {
       [5, 'Frost hardly slows the things that live up here. Fire upsets all of them.'],
     ],
   },
+  guard: {
+    about: 'Bones in the livery of a house that has no other servants left. Whoever buried it ' +
+      'gave it a sword and an order, and it has only ever needed the one.',
+    facts: [
+      [1, 'Cut down, it lies in a heap for five seconds and then gets up. Any blow to the heap ' +
+        'settles the matter.'],
+      [4, 'One that is on fire when it falls does not get up at all.'],
+      [8, 'When the sword goes up it has already decided where. Sometimes there is a second cut, ' +
+        'so do not step straight back in.'],
+    ],
+  },
   boss: {
     about: 'The keeper of the deep wood, grown around a heart that burns. The ring slept, and ' +
       'so did it.',

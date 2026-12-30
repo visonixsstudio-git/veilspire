@@ -8,6 +8,7 @@ import { closestOnPath } from './tactics.js';
 import { HollowArcher } from './hollows/Archer.js';
 import { Gnawling } from './hollows/Gnawling.js';
 import { FrostHound } from './frost/FrostHound.js';
+import { GraveGuard } from './buried/GraveGuard.js';
 import { Rimecaller } from './frost/Rimecaller.js';
 import { HollowMender } from './hollows/Mender.js';
 import { ShieldBearer } from './hollows/ShieldBearer.js';
@@ -450,6 +451,7 @@ export class StoneGolem {
 const MAKE = {
   wisp: WispFiend, golem: StoneGolem, archer: HollowArcher, shield: ShieldBearer,
   gnawling: Gnawling, mender: HollowMender, hound: FrostHound, rimecaller: Rimecaller,
+  guard: GraveGuard,
 };
 
 const LUNGES = 2; // how many of a pack may go for the player at once

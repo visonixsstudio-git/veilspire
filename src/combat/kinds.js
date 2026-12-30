@@ -45,6 +45,10 @@ export const KINDS = {
     name: 'Rimecaller', hp: 85, chest: 1.3, girth: 0.7, plate: 2.9, quiet: 360,
     xp: 75, virtue: 3, crowns: 32, herb: 1,
   },
+  guard: {
+    name: 'Grave guard', hp: 78, chest: 1.1, girth: 0.7, plate: 2.4, quiet: 420,
+    xp: 50, virtue: 2, crowns: 20, dust: 0, herb: 0.1,
+  },
   // Its rewards are paid when the Warden is defeated, see main.js
   boss: { name: 'The Hollow Warden', chest: 1.8, girth: 1.6, plate: 4 },
 };
