@@ -13,6 +13,7 @@ import { NPCManager } from './world/NPCs.js';
 import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
+import { frostAt } from './world/frostpeak/mountain.js';
 import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
@@ -175,6 +176,7 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
+weather.onSquall = () => hud.toast('The wind is getting up');
 const quests = new QuestLog(QUESTS, {
   worldState,
   inventory,
@@ -493,6 +495,8 @@ engine.addSystem({
     }
     autosave.update(rawDt);
     weather.indoors = world.castle.isInsideHall(player.position);
+    const { x, y, z } = player.position;
+    weather.frost = frostAt(x, z, y);
     weather.update(dt, elapsed);
     karma.update(dt);
     world.update(dt, elapsed, weather, player.position);
@@ -618,7 +622,7 @@ engine.addSystem({
     audio.setListener(engine.camera, engine.camera.getWorldDirection(listenerDir));
     // Cinematic grade follows the hour and the sky
     const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
-    engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
+    engine.grading.applyMood(dayness, duskness, weather.cur.dim, Math.min(1, weather.cur.snow));
   },
   lateUpdate(dt, elapsed) {
     if (title.open) {
