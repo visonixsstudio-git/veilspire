@@ -17,6 +17,7 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Karma } from './systems/Karma.js';
+import { Autosave } from './systems/Autosave.js';
 import { Profiler } from './core/Profiler.js';
 import { Equipment, GEAR } from './systems/Equipment.js';
 import { Caches } from './world/Caches.js';
@@ -25,8 +26,12 @@ import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
 import { MobileControls } from './ui/MobileControls.js';
-import { Minimap } from './ui/Minimap.js';
+import { Minimap, LANDMARKS } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
+
+// Recording a trailer scene must neither load a save nor write one
+const capturing = import.meta.env.DEV
+  && new URLSearchParams(window.location.search).has('capture');
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
@@ -102,6 +107,7 @@ const props = new PropManager(engine.scene, world);
 spells.props = props;
 // Hand-placed caches: the gear the shop will never stock
 const caches = new Caches(engine.scene, world, spells, audio);
+caches.onOpened = () => autosave.mark();
 const plants = new Plants(engine.scene, world, spells, audio);
 plants.onHarvest = (node) => {
   hud.toast(`Gathered ${node.itemId === 'emberCap' ? 'Ember Cap' : 'Frost Leaf'}`);
@@ -144,6 +150,7 @@ collectibles.onCollect = () => {
   karma.praise(1.5, 'shard');
 };
 progression.onLevelUp = (lvl) => {
+  autosave.mark();
   hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
   audio.castWhoosh(1.8);
 };
@@ -155,13 +162,29 @@ const minimap = new Minimap(container, {
   player, worldState, quests, npcs, enemies, boss,
   caches, collectibles, cavern: world.cavern,
 });
+// Every system has read its part of the save by now, so the player can be put
+// back with the health and mana those parts add up to
+const autosave = new Autosave({ player, sky: world.sky, landmarks: LANDMARKS });
+autosave.onBeforeSave = () => karma.save();
+autosave.onSaved = () => hud.showSaved();
+if (!capturing) {
+  if (autosave.restore()) camera.snapToPlayer();
+  autosave.start();
+}
+// Closing the tab, or a phone putting the browser to sleep
+window.addEventListener('pagehide', () => autosave.save());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autosave.save();
+});
 quests.onReward = (xp) => {
+  autosave.mark();
   progression.addXp(xp, 'quest');
   karma.praise(18, 'quest');
 };
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
 boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
 boss.onDefeated = () => {
+  autosave.mark();
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
   progression.addXp(600, 'boss');
   karma.praise(25, 'boss');
@@ -172,6 +195,7 @@ boss.onDefeated = () => {
 if (worldState.has('ringAwakened')) world.settlements.restoreSolved();
 if (worldState.has('chestLooted')) world.cavern.restoreLooted();
 world.settlements.onSolved = () => {
+  autosave.mark();
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
   progression.addXp(200, 'puzzle');
   karma.praise(12, 'ring');
@@ -274,6 +298,7 @@ engine.addSystem({
       parrySlow -= rawDt;
       dt = rawDt * 0.35; // the parry beat
     }
+    autosave.update(rawDt);
     weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
     karma.update(dt);
@@ -336,6 +361,7 @@ engine.addSystem({
     }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       worldState.set('chestLooted');
+      autosave.mark();
       inventory.add('emberCap', 3);
       inventory.add('frostLeaf', 3);
       inventory.add('aetherDust', 2);
@@ -466,7 +492,7 @@ if (import.meta.env.DEV) {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
-    minimap,
+    minimap, autosave,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);
     },

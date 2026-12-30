@@ -98,6 +98,9 @@ export class HUD {
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
           border: 1px solid rgba(190,210,235,0.25); }
+        #saved { position: absolute; left: 28px; top: 24px; color: rgba(200,218,240,0.85);
+          font-size: 12px; letter-spacing: 1.5px; opacity: 0; transition: opacity 0.5s;
+          text-shadow: 0 1px 4px rgba(0,0,0,0.7); }
         #prompt { position: absolute; left: 50%; bottom: 165px; transform: translateX(-50%);
           color: #e8f0fa; background: rgba(10,14,24,0.7); padding: 8px 18px; border-radius: 8px;
           font-size: 15px; border: 1px solid rgba(190,210,235,0.3); display: none;
@@ -188,6 +191,7 @@ export class HUD {
       <div id="finisher">F — END IT</div>
       <div id="bubbles"></div>
       <div id="toast"></div>
+      <div id="saved">✓ Progress saved</div>
       <div id="prompt"></div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
@@ -237,6 +241,7 @@ export class HUD {
     this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
     this.promptEl = el.querySelector('#prompt');
+    this.savedEl = el.querySelector('#saved');
     this.bossBar = el.querySelector('#bossbar');
     this.bossFill = el.querySelector('#bossbar .bfill');
     this.bossPhase = el.querySelector('#bossbar .bphase');
@@ -306,6 +311,12 @@ export class HUD {
     this.bannerEl.style.opacity = '1';
     clearTimeout(this._bannerTimer);
     this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
+  }
+
+  showSaved() {
+    this.savedEl.style.opacity = '1';
+    clearTimeout(this._savedTimer);
+    this._savedTimer = setTimeout(() => { this.savedEl.style.opacity = '0'; }, 1800);
   }
 
   // Project NPC speech bubbles to screen space, reusing a small element pool

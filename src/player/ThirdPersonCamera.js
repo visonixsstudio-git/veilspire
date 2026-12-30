@@ -23,6 +23,13 @@ export class ThirdPersonCamera {
     this._smoothPivot = new THREE.Vector3().copy(player.position);
   }
 
+  // Jump straight behind the player, for when they were moved rather than walked
+  snapToPlayer() {
+    this.yaw = this.player.facing + Math.PI;
+    this._smoothPivot.copy(this.player.position);
+    this._smoothPivot.y += 1.45;
+  }
+
   update(dt) {
     const input = this.input;
     const SENS = 0.0024;

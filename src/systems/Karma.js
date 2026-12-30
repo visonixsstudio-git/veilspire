@@ -103,13 +103,16 @@ export class Karma {
       this.onTierChange?.(this.tier, prev);
     }
     this.onChange?.(this);
-    this._save();
+    this._saveSometimes();
   }
 
-  _save(force = false) {
-    // Throttled: _settle runs every frame while atoning
+  // Throttled: _settle runs every frame while atoning
+  _saveSometimes() {
     this._saveTimer = (this._saveTimer ?? 0) + 1;
-    if (!force && this._saveTimer % 60 && !this.outlawed) return;
+    if (this._saveTimer % 60 === 0 || this.outlawed) this.save();
+  }
+
+  save() {
     writeSection('karma', {
       infamy: this.infamy, virtue: this.virtue,
       peakInfamy: this.peakInfamy, outlawed: this.outlawed,
@@ -133,7 +136,7 @@ export class Karma {
     this.peakInfamy = 0;
     this.outlawed = false;
     this._tier = this.tier.name;
-    this._save(true);
+    this.save();
     if (prev !== this._tier) this.onTierChange?.(this.tier, prev);
     this.onChange?.(this);
   }

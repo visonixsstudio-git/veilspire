@@ -10,12 +10,12 @@ const MAP_MIN = -330;
 const MAP_MAX = 330;
 const MAP_RANGE = MAP_MAX - MAP_MIN;
 
-const LANDMARKS = [
-  { label: 'ACADEMY', short: 'A', x: CASTLE_PLATEAU.x, z: CASTLE_PLATEAU.z },
-  { label: 'MIREFALL', short: 'M', x: VILLAGE.x, z: VILLAGE.z },
-  { label: 'SUNKEN RING', short: 'R', x: RUINS.x, z: RUINS.z },
-  { label: 'CRYSTAL CAVERN', short: 'C', x: CAVERN.x, z: CAVERN.z },
-  { label: 'WARDEN', short: 'W', x: BOSS_ARENA.x, z: BOSS_ARENA.z },
+export const LANDMARKS = [
+  { name: 'Veilspire Academy', label: 'ACADEMY', short: 'A', x: CASTLE_PLATEAU.x, z: CASTLE_PLATEAU.z },
+  { name: 'Mirefall', label: 'MIREFALL', short: 'M', x: VILLAGE.x, z: VILLAGE.z },
+  { name: 'The Sunken Ring', label: 'SUNKEN RING', short: 'R', x: RUINS.x, z: RUINS.z },
+  { name: 'Crystal Cavern', label: 'CRYSTAL CAVERN', short: 'C', x: CAVERN.x, z: CAVERN.z },
+  { name: 'The Warden’s Wood', label: 'WARDEN', short: 'W', x: BOSS_ARENA.x, z: BOSS_ARENA.z },
 ];
 
 function mapPercent(value) {
