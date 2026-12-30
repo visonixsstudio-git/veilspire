@@ -39,6 +39,7 @@ import { SettingsPanel } from './ui/SettingsPanel.js';
 import { settings } from './systems/Settings.js';
 import { KeyBindings } from './core/KeyBindings.js';
 import { KINDS, dropsFrom } from './combat/kinds.js';
+import { Bestiary } from './systems/Bestiary.js';
 import { LightPool, LIT } from './core/LightPool.js';
 import { labelKeys } from './ui/KeysPanel.js';
 import { prefersTouchLayout } from './util/deviceProfile.js';
@@ -184,7 +185,10 @@ dialogue.ctx.quests = quests; // conversations accept quests and report them
 const tracker = new QuestTracker(container, quests);
 npcs.quests = quests; // so students can talk about what you have done
 const questMarks = new QuestMarks(engine.scene, npcs, quests);
-const journal = new JournalPanel(container, quests, npcs, engine.input);
+const bestiary = new Bestiary();
+bestiary.onMet = (kind) => hud.toast(`New in your journal: ${KINDS[kind].name}`);
+bestiary.onLearned = (kind) => hud.toast(`You know more about the ${KINDS[kind].name.toLowerCase()}`);
+const journal = new JournalPanel(container, quests, npcs, engine.input, bestiary);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
   caches, collectibles, plants, cavern: world.cavern,
@@ -233,6 +237,7 @@ boss.onDefeated = () => {
   karma.praise(25, 'boss');
   inventory.add('aetherDust', 3);
   worldState.set('bossFelled');
+  bestiary.fell('boss');
 };
 // What the player has already done to the world stays done
 if (worldState.has('ringAwakened')) world.settlements.restoreSolved();
@@ -249,6 +254,7 @@ enemies.onEnemyKilled = (enemy) => {
   progression.addXp(xp, 'kill');
   karma.praise(virtue, 'cleared a fiend');
   worldState.recordKill();
+  bestiary.fell(enemy.kind);
   // Reagent drops feed the brewing loop
   for (const [id, n] of Object.entries(dropsFrom(enemy.kind))) inventory.add(id, n);
   inventory.addCrowns(crowns);
@@ -589,6 +595,7 @@ engine.addSystem({
     }
     player.update(dt);
     spells.update(dt);
+    bestiary.update(dt, enemies.enemies, player);
     enemies.update(dt, elapsed); // drives the boss too — it is in the enemy list
     props.update(dt, (p, n, s, c, l) => spells.spawnBurst(p, n, s, c, l), audio, enemies);
     world.sky.setFocus(player.position);
@@ -686,7 +693,7 @@ if (import.meta.env.DEV) {
   // Development-only handle for teleport, time control, and inspection.
   // It is removed from production builds.
   window.__game = {
-    engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, collectibles, audio, hud,
+    engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, bestiary, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,

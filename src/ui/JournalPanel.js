@@ -1,7 +1,10 @@
 import { ITEMS } from '../systems/Inventory.js';
+import { CreaturePages } from './CreaturePages.js';
+import { make } from './dom.js';
 
-// The quest journal: what you have promised, how far along it is, and what you
-// have already put behind you. Following a quest puts it on the map.
+// The journal. One half is quests: what you have promised, how far along it is,
+// and what you have already put behind you. Following a quest puts it on the map.
+// The other half is the creatures you have met.
 
 export function describeReward(reward) {
   const parts = [];
@@ -12,26 +15,20 @@ export function describeReward(reward) {
   return parts.join('  ·  ');
 }
 
-function make(tag, className, text = '') {
-  const el = document.createElement(tag);
-  el.className = className;
-  el.textContent = text;
-  if (tag === 'button') el.type = 'button';
-  return el;
-}
-
 export class JournalPanel {
-  constructor(container, quests, npcs, input) {
+  constructor(container, quests, npcs, input, bestiary) {
     this.quests = quests;
     this.npcs = npcs;
     this.input = input;
     this.open = false;
     this.selected = null;
+    this.tab = 'quests';
+    this.creatures = new CreaturePages(bestiary);
 
     const el = document.createElement('div');
     el.id = 'journal';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Quest journal');
+    el.setAttribute('aria-label', 'Journal');
     el.innerHTML = `
       <style>
         #journal { position: absolute; inset: 0; z-index: 60; display: none;
@@ -44,7 +41,15 @@ export class JournalPanel {
           background: linear-gradient(180deg, rgba(18,26,44,0.98), rgba(9,13,24,0.98));
           box-shadow: 0 20px 70px rgba(0,0,0,0.7); }
         #journal h2 { font-weight: normal; font-variant: small-caps; font-size: 21px;
-          letter-spacing: 7px; margin-bottom: 14px; }
+          letter-spacing: 7px; }
+        #journal .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px;
+          margin-bottom: 14px; }
+        #journal .tab { min-height: 36px; padding: 6px 16px; color: #93a8c4; }
+        #journal .tab[aria-selected="true"] { color: #ffe6b0; border-color: #ffd27a; }
+        #journal .fact { padding: 9px 0 9px 14px; font-size: 14px; line-height: 1.6;
+          border-left: 2px solid #ffd27a; margin-bottom: 8px; }
+        #journal .fact.unknown { color: #7f93ad; font-style: italic;
+          border-left-color: rgba(190,210,235,0.25); }
         #journal .pages { display: grid; grid-template-columns: 250px 1fr; gap: 26px; }
         #journal .list { max-height: 56vh; overflow-y: auto; }
         #journal .group { margin: 12px 0 6px; font-size: 11.5px; letter-spacing: 3px; color: #c9a24a; }
@@ -78,7 +83,11 @@ export class JournalPanel {
         }
       </style>
       <div class="book">
-        <h2>journal</h2>
+        <div class="top"><h2>journal</h2>
+          <div role="tablist">
+            <button type="button" class="tab" role="tab" data-tab="quests">Quests</button>
+            <button type="button" class="tab" role="tab" data-tab="creatures">Creatures</button>
+          </div></div>
         <div class="pages"><div class="list"></div><div class="page"></div></div>
         <div class="foot"><span><span data-key="KeyJ">J</span> / Esc — close</span>
           <button type="button" class="close">Close</button></div>
@@ -88,6 +97,13 @@ export class JournalPanel {
     this.el = el;
     this.listEl = el.querySelector('.list');
     this.pageEl = el.querySelector('.page');
+    this.tabEls = [...el.querySelectorAll('.tab')];
+    for (const tab of this.tabEls) {
+      tab.addEventListener('click', () => {
+        this.tab = tab.dataset.tab;
+        this.refresh();
+      });
+    }
     el.querySelector('.close').addEventListener('click', () => this.toggle(false));
   }
 
@@ -106,6 +122,14 @@ export class JournalPanel {
   }
 
   refresh() {
+    for (const tab of this.tabEls) {
+      tab.setAttribute('aria-selected', String(tab.dataset.tab === this.tab));
+    }
+    if (this.tab === 'creatures') {
+      this.listEl.replaceChildren(...this.creatures.rows(() => this.refresh()));
+      this.pageEl.replaceChildren(...this.creatures.page());
+      return;
+    }
     const groups = [
       ['MAIN STORY', this.quests.active.filter((q) => q.kind === 'main')],
       ['SIDE QUESTS', this.quests.active.filter((q) => q.kind === 'side')],
