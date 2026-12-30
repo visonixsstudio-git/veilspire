@@ -443,3 +443,95 @@ engine.addSystem({
 });
 
 engine.start();
+
+if (import.meta.env.DEV) {
+  // Fixed camera poses for __game.probe(): the views whose cost actually
+  // matters — the approach, the courtyard, the hall, deep forest, the village.
+  const PROBE_VIEWS = [
+    ['approach', [6, 22, -40], [0, 24, -120]],
+    ['court', [2, 32, -95], [-20, 26, -125]],
+    ['hall', [-30, 28, -112], [-30, 26, -132]],
+    ['forest', [120, 26, 60], [60, 14, -20]],
+    ['village', [150, 8, 280], [150, 4, 240]],
+  ];
+
+  // Development-only handle for teleport, time control, and inspection.
+  // It is removed from production builds.
+  window.__game = {
+    engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
+    progression, charPanel, props, inventory, boss, cinematic, worldState,
+    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
+    minimap,
+    step(n = 1, dt = 1 / 60) {
+      for (let i = 0; i < n; i++) engine.tick(dt);
+    },
+    // Draw-call/triangle census from fixed camera poses. It renders without
+    // advancing the simulation, so the numbers are reproducible between runs.
+    probe(views = PROBE_VIEWS) {
+      const r = engine.renderer;
+      const cam = engine.camera;
+      const pos = cam.position.clone();
+      const quat = cam.quaternion.clone();
+      const playerPos = player.position.clone();
+      r.info.autoReset = false;
+      const out = {};
+      for (const [name, from, to] of views) {
+        // Stand the player where the camera is and tick once, so every
+        // distance-driven gate (LOD, interior dressing) settles for this view.
+        player.position.set(from[0], from[1], from[2]);
+        engine.tick(1 / 60);
+        cam.position.set(from[0], from[1], from[2]);
+        cam.lookAt(to[0], to[1], to[2]);
+        cam.updateMatrixWorld(true);
+        r.info.reset();
+        engine.composer.render();
+        out[name] = {
+          calls: r.info.render.calls,
+          ktris: Math.round(r.info.render.triangles / 1000),
+        };
+      }
+      r.info.autoReset = true;
+      player.position.copy(playerPos);
+      cam.position.copy(pos);
+      cam.quaternion.copy(quat);
+      return out;
+    },
+  };
+
+  const captureScene = new URLSearchParams(window.location.search).get('capture');
+  if (captureScene) {
+    import('./dev/CaptureDirector.js').then(({ startCaptureDirector }) => {
+      startCaptureDirector(captureScene, {
+        input: engine.input,
+        engine,
+        world,
+        player,
+        camera,
+        spells,
+        enemies,
+        npcs,
+        weather,
+        quests,
+        collectibles,
+        audio,
+        hud,
+        progression,
+        charPanel,
+        props,
+        inventory,
+        boss,
+        cinematic,
+        worldState,
+        equipment,
+        shop,
+        dialogue,
+        dialoguePanel,
+        karma,
+        caches,
+        plants,
+        mobile,
+        dialogueTree: MAELIS_TREE,
+      });
+    });
+  }
+}
