@@ -4,6 +4,7 @@ import { Halls } from './Halls.js';
 import { Furnishings } from './Furnishings.js';
 import { Carvings } from './Carvings.js';
 import { FoundersLock } from './FoundersLock.js';
+import { Spikes } from './Spikes.js';
 import { Mason } from './Mason.js';
 
 // Everything under the graveyard, as one piece of the world. Nothing of it is
@@ -19,6 +20,7 @@ export class Catacombs {
     this.furnishings = new Furnishings(this.group);
     this.carvings = new Carvings(new Mason(this.group));
     this.lock = new FoundersLock(this.group);
+    this.spikes = new Spikes(this.group);
     this.colliders = [this.halls, this.furnishings, this.lock].flatMap((part) => part.colliders);
     scene.add(this.group);
   }
@@ -51,5 +53,6 @@ export class Catacombs {
     this.halls.update(elapsed);
     this.furnishings.update(elapsed, playerPos);
     this.carvings.update(elapsed);
+    this.spikes.update(elapsed, playerPos);
   }
 }

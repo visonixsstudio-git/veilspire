@@ -246,6 +246,12 @@ lock.onOpened = () => {
   progression.addXp(150, 'gate');
 };
 
+catacombs.spikes.onSnap = (at) => audio.impact(0.45, at);
+catacombs.spikes.onBite = () => {
+  player.takeDamage(24);
+  spells.onShake?.(0.25);
+};
+
 // A bed for the night. Whoever is still being chased is not going to sleep.
 const MORNING = 7;
 function sleepUntilMorning() {
