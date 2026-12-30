@@ -1,4 +1,22 @@
-// Pure combat math shared by the enemies.
+// Pure combat math shared by wisps and golems.
+
+export function heavyArmourMul(frozenTimer, base = 0.55) {
+  return frozenTimer > 0 ? 1 : base;
+}
+
+export function resolveGolemHit(state, damage) {
+  if (state.dead) return { ...state, applied: 0, dead: true };
+  const applied = damage * heavyArmourMul(state.frozenTimer, 0.55);
+  const hp = state.hp - applied;
+  const dead = hp <= 0;
+  return {
+    ...state,
+    hp,
+    applied,
+    dead,
+    state: dead ? 'dying' : state.state,
+  };
+}
 
 export function resolveWispHit(state, damage) {
   if (state.dead) return { ...state, applied: 0, dead: true };
@@ -16,6 +34,22 @@ export function resolveWispHit(state, damage) {
   };
 }
 
-export function burnDps() {
-  return 8;
+export function flankWaypoint(
+  wispX, wispZ, golemX, golemZ, playerX, playerZ, side = 1,
+) {
+  void wispX;
+  void wispZ;
+  let px = playerX - golemX;
+  let pz = playerZ - golemZ;
+  const distance = Math.hypot(px, pz) || 1;
+  px /= distance;
+  pz /= distance;
+  return {
+    x: golemX - px * 2.5 + (-pz) * side * 5,
+    z: golemZ - pz * 2.5 + px * side * 5,
+  };
+}
+
+export function burnDps(isGolemOrBoss) {
+  return isGolemOrBoss ? 5 : 8;
 }

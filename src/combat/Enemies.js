@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { resolveWispHit, burnDps } from './combatMath.js';
+import {
+  resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
+} from './combatMath.js';
 
 // Wisp-fiends: corrupted floating spirits that haunt the forest edge.
 // AI states: patrol -> aggro (approach) -> attack (ranged shadow bolt),
@@ -162,7 +164,30 @@ export class WispFiend {
         moveX /= l; moveZ /= l;
       } else if (this.state === 'aggro') {
         const dir = toPlayer.normalize();
-        if (dist > ATTACK_RANGE) {
+        // Use a nearby golem as cover and move to a side firing position.
+        const cover = this.coverAlly;
+        if (cover && !cover.dead) {
+          const side = ((this.homeX * 3 + this.homeZ) | 0) % 2 === 0 ? 1 : -1;
+          const waypoint = flankWaypoint(
+            this.position.x,
+            this.position.z,
+            cover.position.x,
+            cover.position.z,
+            player.position.x,
+            player.position.z,
+            side,
+          );
+          moveX = waypoint.x - this.position.x;
+          moveZ = waypoint.z - this.position.z;
+          const length = Math.hypot(moveX, moveZ) || 1;
+          if (length > 1.4) {
+            moveX /= length;
+            moveZ /= length;
+          } else {
+            moveX = -dir.z * 0.35;
+            moveZ = dir.x * 0.35;
+          }
+        } else if (dist > ATTACK_RANGE) {
           moveX = dir.x; moveZ = dir.z;
         } else if (dist < ATTACK_RANGE * 0.55) {
           moveX = -dir.x; moveZ = -dir.z; // keep distance
@@ -210,6 +235,208 @@ export class WispFiend {
   }
 }
 
+// Stone Golem: slow melee bruiser. Closes distance, winds up a ground slam
+// that shakes the camera and damages in a radius. Heavy armour halves ranged
+// damage, but frost cracks it (takes full damage while frozen).
+const GOLEM_STONE = new THREE.MeshStandardMaterial({ color: 0x6e6a63, roughness: 0.95, flatShading: true });
+const GOLEM_CORE = new THREE.MeshStandardMaterial({
+  color: 0x3a2418, roughness: 0.5, emissive: 0xff6a2a, emissiveIntensity: 1.8,
+});
+
+export class StoneGolem {
+  constructor(scene, world, x, z) {
+    this.world = world;
+    this.scene = scene;
+    this.group = new THREE.Group();
+    this.isGolem = true;
+
+    const mat = GOLEM_STONE.clone();
+    this.mat = mat;
+    const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0), mat);
+    torso.scale.set(1, 1.15, 0.85);
+    torso.position.y = 1.75;
+    torso.castShadow = true;
+    this.group.add(torso);
+    this.torso = torso;
+
+    this.coreMat = GOLEM_CORE.clone();
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), this.coreMat);
+    core.position.set(0, 1.85, 0.7);
+    this.group.add(core);
+    this.core = core;
+
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), mat);
+    head.position.y = 3.0;
+    head.castShadow = true;
+    this.group.add(head);
+
+    this.arms = [];
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 1.15, 2.35, 0);
+      this.group.add(shoulder);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, 0.5), mat);
+      upper.position.y = -0.5;
+      upper.castShadow = true;
+      shoulder.add(upper);
+      const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), mat);
+      fist.position.y = -1.25;
+      fist.castShadow = true;
+      shoulder.add(fist);
+      this.arms.push(shoulder);
+    }
+    this.legs = [];
+    for (const side of [-1, 1]) {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.45, 1.15, 0);
+      this.group.add(hip);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.55), mat);
+      leg.position.y = -0.58;
+      leg.castShadow = true;
+      hip.add(leg);
+      this.legs.push(hip);
+    }
+
+    this.homeX = x; this.homeZ = z;
+    this.position = new THREE.Vector3(x, world.groundHeight(x, z), z);
+    this.group.position.copy(this.position);
+    scene.add(this.group);
+
+    this.hp = 260;
+    this.maxHp = 260;
+    this.state = 'idle';
+    this.facing = 0;
+    this.staggerTimer = 0;
+    this.flashTimer = 0;
+    this.burnTimer = 0;
+    this.frozenTimer = 0;
+    this.windupTimer = 0;
+    this.slamCooldown = 2;
+    this.knockback = new THREE.Vector3();
+    this.dead = false;
+    this.deathTimer = 0;
+    this._tmp = new THREE.Vector3();
+  }
+
+  takeHit(damage, fromDir, knockbackForce = 6) {
+    if (this.dead) return;
+    const next = resolveGolemHit({
+      hp: this.hp,
+      frozenTimer: this.frozenTimer,
+      dead: this.dead,
+      state: this.state,
+    }, damage);
+    this.hp = next.hp;
+    this.flashTimer = 0.15;
+    this.knockback.addScaledVector(fromDir, knockbackForce * 0.22); // heavy
+    if (next.dead) {
+      this.dead = true;
+      this.deathTimer = 1.2;
+      this.state = 'dying';
+    } else if (damage > 25) {
+      this.staggerTimer = Math.max(this.staggerTimer, 0.5);
+      this.windupTimer = 0; // heavy hits interrupt the slam
+    }
+  }
+
+  applyBurn(seconds) { this.burnTimer = Math.max(this.burnTimer, seconds); }
+  applyFreeze(seconds) {
+    if (this.dead) return;
+    this.frozenTimer = Math.max(this.frozenTimer, seconds * 0.6); // resists
+    this.burnTimer = 0;
+  }
+
+  update(dt, elapsed, player, fireBolt, spawnBurst, onSlam) {
+    if (this.dead) {
+      this.deathTimer -= dt;
+      const t = Math.max(this.deathTimer / 1.2, 0);
+      // Crumbles: sinks and breaks apart
+      this.group.position.y = this.position.y - (1 - t) * 1.6;
+      this.group.rotation.z = (1 - t) * 0.5;
+      this.coreMat.emissiveIntensity = 1.8 * t;
+      for (const a of this.arms) a.rotation.x = (1 - t) * 1.4;
+      if (this.deathTimer <= 0 && !this.removed) {
+        this.removed = true;
+        spawnBurst(this.position.clone().setY(this.position.y + 1.4), 60, 7, 0x8a7f70);
+        this.scene.remove(this.group);
+        this.onKilled?.();
+      }
+      return;
+    }
+
+    if (this.burnTimer > 0) {
+      this.burnTimer -= dt;
+      this.hp -= burnDps(true) * dt;
+    }
+    if (this.flashTimer > 0) this.flashTimer -= dt;
+    if (this.staggerTimer > 0) this.staggerTimer -= dt;
+    this.slamCooldown -= dt;
+
+    if (this.frozenTimer > 0) {
+      this.frozenTimer -= dt;
+      this.coreMat.emissive.setHex(0x6ab8e8);
+      this.mat.color.setHex(0x8fb6cc);
+      this.group.position.copy(this.position);
+      return;
+    }
+    this.mat.color.setHex(this.flashTimer > 0 ? 0xd8cfc4 : 0x6e6a63);
+    this.coreMat.emissive.setHex(this.burnTimer > 0 ? 0xffa03c : 0xff6a2a);
+
+    const to = this._tmp.copy(player.position).sub(this.position);
+    to.y = 0;
+    const dist = to.length();
+    to.normalize();
+
+    if (dist < 26) {
+      const targetYaw = Math.atan2(to.x, to.z);
+      let d = targetYaw - this.facing;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      this.facing += d * (1 - Math.exp(-3.5 * dt)); // ponderous turn
+    }
+
+    let walking = false;
+    if (this.windupTimer > 0) {
+      // Telegraphed slam: arms rise, then crash down
+      this.windupTimer -= dt;
+      const t = 1 - this.windupTimer / 0.9;
+      for (const a of this.arms) a.rotation.x = -Math.min(t * 3.2, 2.4);
+      if (this.windupTimer <= 0) {
+        for (const a of this.arms) a.rotation.x = 0.5;
+        onSlam(this.position.clone(), 5.5);
+        this.slamCooldown = 3.4;
+      }
+    } else if (this.staggerTimer > 0) {
+      for (const a of this.arms) a.rotation.x = Math.sin(elapsed * 22) * 0.25;
+    } else if (dist < 3.6 && this.slamCooldown <= 0) {
+      this.windupTimer = 0.9;
+    } else if (dist < 26 && dist > 2.6) {
+      // Lumber toward the player
+      const speed = 2.4;
+      this.position.x += to.x * speed * dt;
+      this.position.z += to.z * speed * dt;
+      walking = true;
+      for (const a of this.arms) a.rotation.x = Math.sin(elapsed * 3.2) * 0.35;
+    } else {
+      for (const a of this.arms) a.rotation.x *= Math.exp(-3 * dt);
+    }
+
+    this.position.x += this.knockback.x * dt;
+    this.position.z += this.knockback.z * dt;
+    this.knockback.multiplyScalar(Math.exp(-6 * dt));
+    this.position.y = this.world.groundHeight(this.position.x, this.position.z);
+
+    // Heavy gait
+    const stride = walking ? Math.sin(elapsed * 3.2) : 0;
+    this.legs[0].rotation.x = stride * 0.5;
+    this.legs[1].rotation.x = -stride * 0.5;
+    this.group.position.copy(this.position);
+    this.group.position.y += walking ? Math.abs(Math.cos(elapsed * 3.2)) * 0.09 : 0;
+    this.group.rotation.y = this.facing;
+    this.core.scale.setScalar(1 + Math.sin(elapsed * 2.4) * 0.08 + (this.flashTimer > 0 ? 0.3 : 0));
+  }
+}
+
 export class EnemyManager {
   constructor(scene, world, player, spells, hud) {
     this.scene = scene;
@@ -233,6 +460,53 @@ export class EnemyManager {
       e.onKilled = () => this.onEnemyKilled?.(e);
       this.enemies.push(e);
     }
+    // Golems guard the deeper woods — heavier fights that reward frost
+    for (const [x, z] of [[112, 78], [-96, 128], [136, -96]]) {
+      const g = new StoneGolem(scene, world, x, z);
+      g.onKilled = () => this.onEnemyKilled?.(g);
+      this.enemies.push(g);
+    }
+  }
+
+  _assignCover() {
+    const golems = this.enemies.filter(
+      (enemy) => enemy.isGolem && !enemy.dead && !enemy.isBoss,
+    );
+    for (const enemy of this.enemies) {
+      if (enemy.isGolem || enemy.isBoss || enemy.dead) {
+        enemy.coverAlly = null;
+        continue;
+      }
+      let best = null;
+      let bestDistance = 20 * 20;
+      for (const golem of golems) {
+        const dx = enemy.position.x - golem.position.x;
+        const dz = enemy.position.z - golem.position.z;
+        const distance = dx * dx + dz * dz;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = golem;
+        }
+      }
+      enemy.coverAlly = best;
+    }
+  }
+
+  // Golem ground slam: shockwave ring, debris, camera kick, radial damage
+  golemSlam(origin, radius) {
+    this.spells.spawnBurst(origin.clone().setY(origin.y + 0.3), 46, 8, 0xa89880, 1.1);
+    this.spells.addScorch(origin, radius * 0.55);
+    this.spells.onShake?.(0.42);
+    this.spells.audio?.impact(1.5, origin);
+    const d = this.player.position.distanceTo(origin);
+    if (d < radius) {
+      if (this.spells.wardActive) {
+        this.spells.wardFlash();
+        this.player.mana = Math.max(0, this.player.mana - 14);
+      } else {
+        this.player.takeDamage(20);
+      }
+    }
   }
 
   fireEnemyBolt(origin, vel, owner = null) {
@@ -245,11 +519,12 @@ export class EnemyManager {
   }
 
   update(dt, elapsed) {
+    this._assignCover();
     const fireBolt = (o, v, owner) => this.fireEnemyBolt(o, v, owner);
     const burst = (p, n, s, c) => this.spells.spawnBurst(p, n, s, c);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      e.update(dt, elapsed, this.player, fireBolt, burst);
+      e.update(dt, elapsed, this.player, fireBolt, burst, (o, r) => this.golemSlam(o, r));
       if (e.removed) this.enemies.splice(i, 1);
     }
 
@@ -286,11 +561,18 @@ export class EnemyManager {
     }
   }
 
+  _golemPoint(e) {
+    return (this._gp ??= new THREE.Vector3()).set(e.position.x, e.position.y + 1.8, e.position.z);
+  }
+
   // For player spells: find enemies within radius of a point
   queryHits(point, radius) {
     const out = [];
     for (const e of this.enemies) {
-      if (!e.dead && e.position.distanceTo(point) < radius + 0.8) out.push(e);
+      // Golems are large: measure to their torso, with a fatter hit radius
+      const r = radius + (e.isGolem ? 1.6 : 0.8);
+      const p = e.isGolem ? this._golemPoint(e) : e.position;
+      if (!e.dead && p.distanceTo(point) < r) out.push(e);
     }
     return out;
   }
