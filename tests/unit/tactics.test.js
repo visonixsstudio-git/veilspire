@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  closestOnPath, isFacing, leadTarget, rangeStep, turnToward, yawTo,
+  behind, closestOnPath, isFacing, leadTarget, rangeStep, turnToward, yawTo,
 } from '../../src/combat/tactics.js';
 import { canSee, insideCollider } from '../../src/combat/sight.js';
 
@@ -28,6 +28,10 @@ describe('tactics', () => {
     assert.equal(rangeStep(5, 10, 20), -1);
     assert.equal(rangeStep(15, 10, 20), 0);
     assert.equal(rangeStep(25, 10, 20), 1);
+  });
+
+  it('hides on the far side of its cover', () => {
+    assert.deepEqual(behind({ x: 0, z: 10 }, { x: 0, z: 0 }, 5), { x: 0, z: 15 });
   });
 
   it('aims ahead of someone who is running', () => {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Hollow } from './Hollow.js';
 import { BARK, GLOW, LEAF, PALE, part } from './HollowBody.js';
 import { canSee } from '../sight.js';
-import { leadTarget, rangeStep } from '../tactics.js';
+import { behind, flatDistance, leadTarget, rangeStep } from '../tactics.js';
 
 // Hollow archer: keeps its distance and looses one hard, fast arrow at a time.
 // A thin line shows where the arrow will go. It follows you while the bow is
@@ -90,6 +90,14 @@ export class HollowArcher extends Hollow {
         return;
       }
       this.side = -this.side;
+    }
+    // With a shield to stand behind, that is where it stays
+    if (this.coverAlly && distance > NEAR * 0.6) {
+      const spot = behind(this.coverAlly.position, player.position, 5);
+      if (flatDistance(this.position, spot) > 1.2) {
+        this.move(spot.x - this.position.x, spot.z - this.position.z, 4, dt);
+      }
+      return;
     }
     // Backs away faster than it comes, and drifts sideways between shots
     if (step < 0) this.move(-dx, -dz, 4.2, dt);

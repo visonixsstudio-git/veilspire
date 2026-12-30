@@ -22,6 +22,15 @@ export function rangeStep(distance, near, far) {
   return distance < near ? -1 : 0;
 }
 
+// The spot that keeps `cover` between someone and what threatens them
+export function behind(cover, threat, gap) {
+  const away = flatDistance(cover, threat) || 1;
+  return {
+    x: cover.x + ((cover.x - threat.x) / away) * gap,
+    z: cover.z + ((cover.z - threat.z) / away) * gap,
+  };
+}
+
 // Where to aim so that a shot meets a moving target. Leading by all of it would
 // be unfair, so `skill` says how much of the way there the archer gets.
 export function leadTarget(from, target, velocity, speed, skill = 1) {

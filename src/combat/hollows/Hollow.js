@@ -13,12 +13,13 @@ const LEASH = 55;   // how far from home a chase may lead
 const HIDDEN = 120; // further than this they are neither drawn nor moved
 
 export class Hollow {
-  constructor(scene, world, x, z, { kind, glow, dress, notice = 32, turnSpeed = 6 }) {
+  constructor(scene, world, x, z, { kind, glow, dress, notice = 32, turnSpeed = 6, weight = 0.7 }) {
     this.kind = kind;
     this.scene = scene;
     this.world = world;
     this.notice = notice;
     this.turnSpeed = turnSpeed;
+    this.weight = weight; // how far a shove moves them; less is heavier
     this.field = null; // the EnemyManager, set as soon as this one is made
 
     this.body = new HollowBody(kind, glow, dress);
@@ -59,7 +60,7 @@ export class Hollow {
     }, felt);
     this.hp = next.hp;
     this.flashTimer = 0.15;
-    this.knockback.addScaledVector(fromDir, knockbackForce * 0.7);
+    this.knockback.addScaledVector(fromDir, knockbackForce * this.weight);
     this.knockback.y = 0;
     if (next.dead) {
       this.dead = true;

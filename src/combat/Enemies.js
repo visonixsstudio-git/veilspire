@@ -4,6 +4,7 @@ import { KINDS, chestOf } from './kinds.js';
 import { insideCollider } from './sight.js';
 import { closestOnPath } from './tactics.js';
 import { HollowArcher } from './hollows/Archer.js';
+import { ShieldBearer } from './hollows/ShieldBearer.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
 } from './combatMath.js';
@@ -440,7 +441,9 @@ export class StoneGolem {
   }
 }
 
-const MAKE = { wisp: WispFiend, golem: StoneGolem, archer: HollowArcher };
+const MAKE = {
+  wisp: WispFiend, golem: StoneGolem, archer: HollowArcher, shield: ShieldBearer,
+};
 
 // How an enemy's shot looks and what it does. Wisps throw this one, and so do
 // people who have been given a reason to.
@@ -468,9 +471,9 @@ export class EnemyManager {
       ['wisp', -52, 70], ['wisp', -44, 82],
       // Golems guard the deeper woods — heavier fights that reward frost
       ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
-      // Archers watch the eastern woods and the road to the old stones
-      ['archer', 120, -60], ['archer', 127, -51],
-      ['archer', -150, -20], ['archer', -142, -29],
+      // The Hollow hold the eastern woods and the road to the old stones
+      ['shield', 116, -50], ['archer', 120, -60], ['archer', 127, -51],
+      ['shield', -138, -20], ['archer', -150, -20], ['archer', -142, -29],
     ], (kind, x, z) => {
       const enemy = new MAKE[kind](scene, world, x, z);
       enemy.field = this;
@@ -523,6 +526,32 @@ export class EnemyManager {
         this.spells.addUlt(10);
       }
     }
+  }
+
+  // A blow from close by, at anyone within `radius` of a point. The ward stops
+  // it, and a ward raised in time leaves whoever swung wide open.
+  strike(owner, point, radius, damage) {
+    const chest = this._chest.copy(this.player.position);
+    chest.y += 1;
+    if (chest.distanceTo(point) > radius) {
+      this.sound(0.7, point);
+      return false;
+    }
+    if (this.spells.wardActive) {
+      if (!this.spells.tryCounter(chest.clone(), owner)) {
+        this.spells.wardFlash();
+        this.spells.spawnBurst(chest, 12, 5, 0x7fb8ff);
+        this.player.mana = Math.max(0, this.player.mana - damage * 0.6);
+        this.spells.addUlt(4);
+      }
+      return false;
+    }
+    this.player.takeDamage(damage);
+    this.spells.spawnBurst(chest, 12, 5, 0xc8b090);
+    this.spells.onShake?.(0.24);
+    this.spells.audio?.impact(0.8, point);
+    this.spells.addUlt(8);
+    return true;
   }
 
   sound(pitch, pos) {

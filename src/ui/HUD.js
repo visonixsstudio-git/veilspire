@@ -513,6 +513,7 @@ export class HUD {
     // Frost matters most: it is what strips a golem's armour
     this.targetState.textContent = frozen ? 'FROZEN'
       : burning ? 'BURNING'
-      : t.staggerTimer > 0 ? 'STAGGERED' : '';
+      : t.staggerTimer > 0 ? 'STAGGERED'
+      : t.guarding ? 'SHIELDED' : '';
   }
 }
