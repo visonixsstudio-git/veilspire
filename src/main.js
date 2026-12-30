@@ -10,6 +10,7 @@ import { HUD } from './ui/HUD.js';
 import { NPCManager } from './world/NPCs.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
+import { QuestSystem } from './quests/QuestSystem.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
@@ -75,6 +76,11 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera);
+const quests = new QuestSystem(container, player, npcs, engine.input);
+dialogue.ctx.quests = quests; // the tree drives the objective tracker
+quests.onReward = (xp) => {
+  progression.addXp(xp, 'quest');
+};
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
 boss.onFinisherReady = () => hud.toast('The Warden is broken — press F');
 boss.onDefeated = () => {
@@ -89,6 +95,7 @@ world.settlements.onSolved = () => {
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
+  quests.onEnemyKilled();
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
   worldState.wispsSlain++;
   // Reagent drops feed the brewing loop
@@ -147,6 +154,7 @@ engine.addSystem({
     // LOD follows the camera, not the player — flying pulls the view far back
     npcs.viewPos = engine.camera.position;
     npcs.update(dt, elapsed, world.sky.timeOfDay, player.position);
+    quests.update();
     charPanel.update();
 
     // Chest: F to open when standing close, showers reagents and a potion
