@@ -103,9 +103,12 @@ export class Engine {
   tick(fixedDt) {
     const dt = fixedDt ?? Math.min(this.clock.getDelta(), 1 / 20);
     this.elapsed += dt;
+    const t0 = performance.now();
     for (const s of this.systems) s.update(dt, this.elapsed);
     for (const s of this.systems) s.lateUpdate?.(dt, this.elapsed);
     this.composer.render();
     this.input.lateUpdate();
+    // Measured CPU+submit time drives the adaptive quality governor
+    this.profiler?.update(performance.now() - t0, this.renderer, this.bloom);
   }
 }

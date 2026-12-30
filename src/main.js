@@ -17,6 +17,7 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Karma } from './systems/Karma.js';
+import { Profiler } from './core/Profiler.js';
 import { Equipment, GEAR } from './systems/Equipment.js';
 import { Caches } from './world/Caches.js';
 import { ShopPanel } from './ui/ShopPanel.js';
@@ -184,6 +185,31 @@ enemies.onEnemyKilled = (enemy) => {
 };
 
 const listenerDir = new THREE.Vector3();
+
+// Profiler + adaptive quality (F3 toggles the overlay)
+const profiler = new Profiler(engine, container);
+engine.profiler = profiler;
+profiler.onTierChange = (t) => {
+  world.vegetation.setQuality({ grass: t.grass, lowDetailTrees: t.grass < 0.6 });
+  world.sky.sun.shadow.mapSize.setScalar(t.shadow);
+  world.sky.sun.shadow.map?.dispose();
+  world.sky.sun.shadow.map = null;
+};
+profiler.applyTier(engine.renderer, engine.bloom); // honour the starting tier
+
+// Point lights are expensive, and how expensive depends on how many are lit:
+// three.js compiles the count into every material, so a light flicking on or
+// off rebuilds the entire program cache — the old distance cull did that every
+// quarter second. Instead exactly LIGHT_POOL of them stay enabled, always the
+// nearest ones. The count never changes, so the shaders never rebuild, and the
+// ones parked far away contribute nothing anyway: every lamp here has a
+// falloff distance well under the range at which it would be swapped out.
+const LIGHT_POOL = 6;
+const allPointLights = [];
+engine.scene.traverse((o) => { if (o.isPointLight) allPointLights.push(o); });
+const lightRank = allPointLights.map((l) => ({ l, d: 0 }));
+let lightCullTimer = 0;
+const _lightPos = new THREE.Vector3();
 
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
@@ -388,11 +414,124 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
+    // Hand the light pool to whichever lamps are nearest, on a slow cadence
+    lightCullTimer -= dt;
+    if (lightCullTimer <= 0) {
+      lightCullTimer = 0.25;
+      for (const e of lightRank) {
+        e.l.getWorldPosition(_lightPos);
+        e.d = _lightPos.distanceToSquared(engine.camera.position);
+      }
+      lightRank.sort((a, b) => a.d - b.d);
+      for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
+      profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
+    }
+    if (engine.input.wasPressed('F3')) profiler.toggle();
     // Pointer lock swallows clicks on the HUD, so '?' does the same job as
     // the button without having to leave the game first
     if (engine.input.wasPressed('Slash')) hud.toggleHelp();
+    profiler.render({
+      objects: engine.scene.children.length,
+      lights: `${profiler._litLights ?? 0}/${allPointLights.length}`,
+      instanced: world.vegetation.treeLodNear.length + world.vegetation.treeLodFar.length,
+      grass: world.vegetation.grass.count,
+      props: props.props.filter((p) => !p.broken).length,
+      enemies: enemies.enemies.filter((e) => !e.dead).length,
+    });
     hud.update(dt);
   },
 });
 
 engine.start();
+
+if (import.meta.env.DEV) {
+  // Fixed camera poses for __game.probe(): the views whose cost actually
+  // matters — the approach, the courtyard, the hall, deep forest, the village.
+  const PROBE_VIEWS = [
+    ['approach', [6, 22, -40], [0, 24, -120]],
+    ['court', [2, 32, -95], [-20, 26, -125]],
+    ['hall', [-30, 28, -112], [-30, 26, -132]],
+    ['forest', [120, 26, 60], [60, 14, -20]],
+    ['village', [150, 8, 280], [150, 4, 240]],
+  ];
+
+  // Development-only handle for teleport, time control, and inspection.
+  // It is removed from production builds.
+  window.__game = {
+    engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
+    progression, charPanel, props, inventory, boss, cinematic, worldState,
+    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
+    minimap,
+    step(n = 1, dt = 1 / 60) {
+      for (let i = 0; i < n; i++) engine.tick(dt);
+    },
+    // Draw-call/triangle census from fixed camera poses. It renders without
+    // advancing the simulation, so the numbers are reproducible between runs.
+    probe(views = PROBE_VIEWS) {
+      const r = engine.renderer;
+      const cam = engine.camera;
+      const pos = cam.position.clone();
+      const quat = cam.quaternion.clone();
+      const playerPos = player.position.clone();
+      r.info.autoReset = false;
+      const out = {};
+      for (const [name, from, to] of views) {
+        // Stand the player where the camera is and tick once, so every
+        // distance-driven gate (LOD, interior dressing) settles for this view.
+        player.position.set(from[0], from[1], from[2]);
+        engine.tick(1 / 60);
+        cam.position.set(from[0], from[1], from[2]);
+        cam.lookAt(to[0], to[1], to[2]);
+        cam.updateMatrixWorld(true);
+        r.info.reset();
+        engine.composer.render();
+        out[name] = {
+          calls: r.info.render.calls,
+          ktris: Math.round(r.info.render.triangles / 1000),
+        };
+      }
+      r.info.autoReset = true;
+      player.position.copy(playerPos);
+      cam.position.copy(pos);
+      cam.quaternion.copy(quat);
+      return out;
+    },
+  };
+
+  const captureScene = new URLSearchParams(window.location.search).get('capture');
+  if (captureScene) {
+    import('./dev/CaptureDirector.js').then(({ startCaptureDirector }) => {
+      startCaptureDirector(captureScene, {
+        input: engine.input,
+        engine,
+        world,
+        player,
+        camera,
+        spells,
+        enemies,
+        npcs,
+        weather,
+        quests,
+        collectibles,
+        audio,
+        hud,
+        progression,
+        charPanel,
+        props,
+        inventory,
+        boss,
+        cinematic,
+        worldState,
+        equipment,
+        shop,
+        dialogue,
+        dialoguePanel,
+        karma,
+        caches,
+        plants,
+        mobile,
+        dialogueTree: MAELIS_TREE,
+      });
+    });
+  }
+}
