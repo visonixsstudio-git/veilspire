@@ -7,10 +7,12 @@ import { SpellSystem } from './combat/SpellSystem.js';
 import { EnemyManager } from './combat/Enemies.js';
 import { HollowWarden } from './combat/Boss.js';
 import { HUD } from './ui/HUD.js';
+import { NPCManager } from './world/NPCs.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
+import { WorldState } from './systems/WorldState.js';
 import { Equipment } from './systems/Equipment.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
 
@@ -27,6 +29,9 @@ spells.enemies = enemies;
 player.world = world; // for respawn ground lookup
 world.settlements.spells = spells; // ruin puzzle uses spell VFX/audio
 hud.camera = engine.camera;
+const worldState = new WorldState();
+const npcs = new NPCManager(engine.scene, world, worldState);
+hud.npcs = npcs;
 
 player.onRespawn = () => {
   spells.lockTarget = null;
@@ -69,13 +74,16 @@ boss.onDefeated = () => {
   hud.banner('WARDEN FELLED', 'The deep wood exhales');
   progression.addXp(600, 'boss');
   inventory.add('aetherDust', 3);
+  worldState.set('bossFelled');
 };
 world.settlements.onSolved = () => {
   hud.banner('THE RING AWAKENS', 'Something long sealed stirs beneath the stones');
   progression.addXp(200, 'puzzle');
+  worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
+  worldState.wispsSlain++;
   // Reagent drops feed the brewing loop
   if (enemy?.isGolem) inventory.add('aetherDust', 1);
   else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
@@ -128,13 +136,24 @@ engine.addSystem({
     weather.indoors = world.castle.isInsideHall(player.position);
     weather.update(dt, elapsed);
     world.update(dt, elapsed, weather, player.position);
+    npcs.weatherState = weather.state;
+    // LOD follows the camera, not the player — flying pulls the view far back
+    npcs.viewPos = engine.camera.position;
+    npcs.update(dt, elapsed, world.sky.timeOfDay, player.position);
     charPanel.update();
 
     // Chest: F to open when standing close, showers reagents and a potion
     const cav = world.cavern;
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
     engine.input.suspended = charPanel.open;
-    hud.setPrompt(nearChest ? 'F — open the warded chest' : null);
+    // Talking to a student takes priority only when nothing else is in reach
+    const speaker = nearChest
+      ? null : npcs.nearestSpeaker(player.position);
+    hud.setPrompt(nearChest ? 'F — open the warded chest'
+      : speaker ? 'F — speak' : null);
+    if (speaker && engine.input.wasPressed('KeyF')) {
+      npcs.converse(speaker);
+    }
     if (nearChest && engine.input.wasPressed('KeyF') && cav.open()) {
       inventory.add('emberCap', 3);
       inventory.add('frostLeaf', 3);

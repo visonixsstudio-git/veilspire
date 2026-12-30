@@ -62,6 +62,14 @@ export class HUD {
           color: #fff0c8; font-size: 26px; letter-spacing: 9px; display: none;
           text-shadow: 0 0 24px rgba(255,190,90,0.95); animation: fpulse 1.1s ease-in-out infinite; }
         @keyframes fpulse { 0%,100% { opacity: 0.65; } 50% { opacity: 1; } }
+        #bubbles { position: absolute; inset: 0; pointer-events: none; }
+        .bub { position: absolute; transform: translate(-50%, -100%);
+          background: rgba(12,17,28,0.82); color: #e6eefa; font-size: 13px; line-height: 1.45;
+          padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(190,210,235,0.3);
+          max-width: 230px; text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,0.5); }
+        .bub::after { content: ''; position: absolute; left: 50%; bottom: -6px;
+          transform: translateX(-50%); border-left: 6px solid transparent;
+          border-right: 6px solid transparent; border-top: 6px solid rgba(12,17,28,0.82); }
         #toast { position: absolute; right: 28px; top: 96px; color: #e8f0fa; font-size: 13.5px;
           letter-spacing: 1px; opacity: 0; transition: opacity 0.4s;
           background: rgba(8,12,22,0.6); padding: 7px 14px; border-radius: 8px;
@@ -130,6 +138,7 @@ export class HUD {
         <div class="btrack"><div class="bfill"></div></div>
         <div class="bphase"></div></div>
       <div id="finisher">F — END IT</div>
+      <div id="bubbles"></div>
       <div id="toast"></div>
       <div id="prompt"></div>
       <div id="vignette"></div>
@@ -169,6 +178,9 @@ export class HUD {
     this.bossPhase = el.querySelector('#bossbar .bphase');
     this.finisherEl = el.querySelector('#finisher');
     this.boss = null; // wired in main
+    this.bubblesEl = el.querySelector('#bubbles');
+    this.npcs = null;
+    this._bubblePool = [];
     this.camera = null; // wired in main for reticle projection
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
@@ -180,6 +192,34 @@ export class HUD {
     this.bannerEl.style.opacity = '1';
     clearTimeout(this._bannerTimer);
     this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
+  }
+
+  // Project NPC speech bubbles to screen space, reusing a small element pool
+  updateBubbles() {
+    if (!this.npcs || !this.camera) return;
+    const list = this.npcs.activeBubbles();
+    while (this._bubblePool.length < list.length) {
+      const d = document.createElement('div');
+      d.className = 'bub';
+      this.bubblesEl.appendChild(d);
+      this._bubblePool.push(d);
+    }
+    for (let i = 0; i < this._bubblePool.length; i++) {
+      const el = this._bubblePool[i];
+      const b = list[i];
+      if (!b) { el.style.display = 'none'; continue; }
+      const v = b.pos.clone().project(this.camera);
+      // Hide when behind the camera or far off-screen
+      if (v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3) {
+        el.style.display = 'none';
+        continue;
+      }
+      el.style.display = 'block';
+      el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`;
+      el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
+      el.style.opacity = Math.min(1, b.timer).toFixed(2);
+      if (el.textContent !== b.text) el.textContent = b.text;
+    }
   }
 
   toast(msg) {
@@ -232,6 +272,7 @@ export class HUD {
     } else {
       this.vignette.style.opacity = 0;
     }
+    this.updateBubbles();
 
     const b = this.boss;
     const bossActive = b && !b.removed && b.state !== 'dormant';
