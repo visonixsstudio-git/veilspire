@@ -23,11 +23,13 @@ import { ShopPanel } from './ui/ShopPanel.js';
 import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
+import { MobileControls } from './ui/MobileControls.js';
 import { Minimap } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
 
 const container = document.getElementById('app');
 const engine = new Engine(container);
+const mobile = new MobileControls(container, engine.input);
 
 const world = new World(engine.scene);
 const player = new Player(engine.scene, world, engine.input, engine.camera);
@@ -90,6 +92,7 @@ karma.onTierChange = (tier, prev) => {
 player.onRespawn = () => {
   karma.resetInfamy();
   spells.lockTarget = null;
+  engine.input.releaseVirtualKeys();
   hud.banner('RETURNED TO THE GATE', 'Infamy cleared — level, talents and gear retained');
 };
 const collectibles = new Collectibles(engine.scene, world, player, spells, audio);
@@ -261,6 +264,7 @@ engine.addSystem({
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
     // A conversation owns the controls, but the world keeps living around it
     engine.input.suspended = dialogue.active || shop.open || charPanel.open;
+    mobile.update();
     if (dialogue.active) {
       dialoguePanel.update();
       hud.setPrompt(null);
