@@ -14,6 +14,8 @@ import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
 import { frostAt } from './world/frostpeak/mountain.js';
+import { Warmth } from './systems/Warmth.js';
+import { ColdGauge } from './ui/ColdGauge.js';
 import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
@@ -116,6 +118,7 @@ karma.onTierChange = (tier, prev) => {
   else if (tier.name === 'clear' && prev !== 'clear') hud.toast('Your name is clean again');
 };
 player.onRespawn = () => {
+  warmth.reset();
   karma.resetInfamy();
   spells.lockTarget = null;
   engine.input.releaseVirtualKeys();
@@ -176,7 +179,25 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
-weather.onSquall = () => hud.toast('The wind is getting up');
+const warmth = new Warmth(player);
+player.warmth = warmth;
+const coldGauge = new ColdGauge(document.getElementById('hud'), warmth);
+const { cairns } = world.frostpeak;
+weather.onSquall = () => hud.toast('The wind is getting up — find a fire');
+warmth.onStage = (stage, colder) => {
+  if (!colder) return;
+  if (stage === 'cold') hud.toast('The cold is getting through your robes');
+  if (stage === 'freezing') hud.toast('You cannot feel your hands');
+  if (stage === 'frozen') hud.banner('FREEZING', 'Light a fire, or get down off the mountain');
+};
+cairns.onLit = (cairn) => {
+  autosave.mark();
+  hud.banner(cairn.name.toUpperCase(), cairn.great
+    ? 'They can see it from Mirefall'
+    : `Lit — ${cairns.lit} of ${cairns.all.length} fires on the mountain`);
+  audio.castWhoosh(0.6, cairn.position);
+  progression.addXp(cairn.great ? 150 : 40, 'cairn');
+};
 const quests = new QuestLog(QUESTS, {
   worldState,
   inventory,
@@ -498,6 +519,13 @@ engine.addSystem({
     const { x, y, z } = player.position;
     weather.frost = frostAt(x, z, y);
     weather.update(dt, elapsed);
+    warmth.update(dt, {
+      frost: weather.frost,
+      squall: weather.squall,
+      fire: cairns.warmthAt(player.position),
+      sheltered: weather.indoors,
+    });
+    coldGauge.update();
     karma.update(dt);
     world.update(dt, elapsed, weather, player.position);
     npcs.weatherState = weather.state;
@@ -548,7 +576,9 @@ engine.addSystem({
       : merchant ? 'trade with Bramwell'
       : villager ? `speak with ${villager.fullName}`
       : speaker ? 'speak' : null;
-    hud.setPrompt(offer && `${bindings.name('KeyF')} — ${offer}`);
+    const cold = offer || shop.open ? null : cairns.nearestCold(player.position);
+    hud.setPrompt(offer ? `${bindings.name('KeyF')} — ${offer}`
+      : cold ? `${bindings.name('KeyR')} — light the cairn` : null);
     if (shop.open) {
       if (engine.input.wasPressed('KeyF') || engine.input.wasPressed('Escape')) shop.toggle(false);
     } else if (body && engine.input.wasPressed('KeyF')) {
@@ -699,7 +729,7 @@ if (import.meta.env.DEV) {
   window.__game = {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, bestiary, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
-    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
+    equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile, warmth, cairns,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);

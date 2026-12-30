@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { terrainHeight } from '../Terrain.js';
 import { makeRng } from '../../util/noise.js';
+import { CAIRNS } from './Cairns.js';
 import { PEAK, SHELVES, TRAIL, distanceToTrail, frostAt } from './mountain.js';
 
 // What grows and stands on Frostpeak: pines bowed under snow, boulders with
@@ -31,6 +32,7 @@ const steepness = (x, z, h) => (
 // Room is left around everything people need to walk on
 function isOpen(x, z) {
   if (distanceToTrail(x, z) < 6) return false;
+  if (CAIRNS.some((c) => Math.hypot(x - c.x, z - c.z) < 7)) return false;
   return Object.values(SHELVES).every((s) => Math.hypot(x - s.x, z - s.z) > s.r + 3);
 }
 

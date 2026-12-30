@@ -53,6 +53,8 @@ export class Player {
     this.maxHealth = 100;
     this.mana = 100;
     this.maxMana = 100;
+    this.warmth = null; // set from outside; see systems/Warmth.js
+    this.chill = 0;     // how cold it says we are, 0 to 1
 
     this._moveDir = new THREE.Vector3();
     this._fwd = new THREE.Vector3();
@@ -180,7 +182,7 @@ export class Player {
     const targetSpeed = hasInput
       ? (this.flying ? FLY_SPEED * (m?.flightSpeed ?? 1) * (sprinting ? 1.45 : 1)
         : this.swimming ? SWIM_SPEED
-        : sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED)
+        : sprinting ? RUN_SPEED * (m?.sprintSpeed ?? 1) : WALK_SPEED) * (1 - 0.25 * this.chill)
       : 0;
 
     // Dodge
@@ -270,7 +272,8 @@ export class Player {
     }
 
     // Mana regen
-    this.mana = Math.min(this.maxMana, this.mana + dt * 12 * (this.mods?.manaRegen ?? 1));
+    this.mana = Math.min(this.maxMana, this.mana + 
+      dt * 12 * (this.mods?.manaRegen ?? 1) * (1 - 0.5 * this.chill));
 
     // Drive model
     this.model.root.position.copy(this.position);
