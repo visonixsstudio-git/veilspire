@@ -1,5 +1,5 @@
-// Fully procedural WebAudio: ambient wind bed, day birdsong and the rush
-// of air in flight. No external assets. Context resumes on first gesture.
+// Fully procedural WebAudio: ambient wind bed, day birdsong, spell casts,
+// impacts, footsteps. No external assets. Context resumes on first gesture.
 
 export class AudioEngine {
   constructor() {
@@ -18,6 +18,50 @@ export class AudioEngine {
 
     this._buildWind();
     this._birdTimer = 2;
+    this._up = [0, 1, 0];
+  }
+
+  // Keep the listener on the camera so positioned sounds pan correctly
+  setListener(camera, dir) {
+    const l = this.ctx.listener;
+    const p = camera.position;
+    if (l.positionX) {
+      const t = this.ctx.currentTime;
+      l.positionX.setValueAtTime(p.x, t);
+      l.positionY.setValueAtTime(p.y, t);
+      l.positionZ.setValueAtTime(p.z, t);
+      l.forwardX.setValueAtTime(dir.x, t);
+      l.forwardY.setValueAtTime(dir.y, t);
+      l.forwardZ.setValueAtTime(dir.z, t);
+      l.upX.setValueAtTime(0, t);
+      l.upY.setValueAtTime(1, t);
+      l.upZ.setValueAtTime(0, t);
+    } else if (l.setPosition) {
+      l.setPosition(p.x, p.y, p.z);
+      l.setOrientation(dir.x, dir.y, dir.z, 0, 1, 0);
+    }
+  }
+
+  // Destination for a sound: a 3D panner when a position is given, else master
+  _dest(pos) {
+    if (!pos) return this.master;
+    const panner = this.ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = 6;
+    panner.maxDistance = 220;
+    panner.rolloffFactor = 1.1;
+    if (panner.positionX) {
+      const t = this.ctx.currentTime;
+      panner.positionX.setValueAtTime(pos.x, t);
+      panner.positionY.setValueAtTime(pos.y, t);
+      panner.positionZ.setValueAtTime(pos.z, t);
+    } else {
+      panner.setPosition(pos.x, pos.y, pos.z);
+    }
+    panner.connect(this.master);
+    this._panners = (this._panners ?? 0) + 1;
+    return panner;
   }
 
   _noiseBuffer(seconds = 2) {
@@ -115,5 +159,71 @@ export class AudioEngine {
       o.start(nt);
       o.stop(nt + 0.2);
     }
+  }
+
+  castWhoosh(pitch = 1, pos = null) {
+    if (this.ctx.state !== 'running') return;
+    const out = this._dest(pos);
+    const t = this.ctx.currentTime;
+    // Filtered noise sweep + chime
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.5);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.5;
+    bp.frequency.setValueAtTime(500 * pitch, t);
+    bp.frequency.exponentialRampToValueAtTime(2600 * pitch, t + 0.18);
+    const g = this.ctx.createGain();
+    src.connect(bp); bp.connect(g); g.connect(out);
+    this._env(g, t, 0.02, 0.35, 0.24);
+    src.start(t); src.stop(t + 0.5);
+    const o = this.ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(880 * pitch, t + 0.05);
+    o.frequency.exponentialRampToValueAtTime(1760 * pitch, t + 0.22);
+    const og = this.ctx.createGain();
+    o.connect(og); og.connect(out);
+    this._env(og, t + 0.05, 0.02, 0.12, 0.3);
+    o.start(t + 0.05); o.stop(t + 0.6);
+  }
+
+  impact(strength = 1, pos = null) {
+    if (this.ctx.state !== 'running') return;
+    const out = this._dest(pos);
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.4);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3200, t);
+    lp.frequency.exponentialRampToValueAtTime(240, t + 0.22);
+    const g = this.ctx.createGain();
+    src.connect(lp); lp.connect(g); g.connect(out);
+    this._env(g, t, 0.005, 0.5 * strength, 0.26);
+    src.start(t); src.stop(t + 0.45);
+    // Sub thump
+    const o = this.ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.18);
+    const og = this.ctx.createGain();
+    o.connect(og); og.connect(out);
+    this._env(og, t, 0.005, 0.45 * strength, 0.2);
+    o.start(t); o.stop(t + 0.4);
+  }
+
+  footstep(pos = null) {
+    if (this.ctx.state !== 'running') return;
+    const out = this._dest(pos);
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.12);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 500 + Math.random() * 250;
+    const g = this.ctx.createGain();
+    src.connect(lp); lp.connect(g); g.connect(out);
+    this._env(g, t, 0.004, 0.1 + Math.random() * 0.05, 0.07);
+    src.start(t); src.stop(t + 0.15);
   }
 }

@@ -37,7 +37,9 @@ const enemies = new EnemyManager(engine.scene, world, player, spells, hud);
 spells.enemies = enemies;
 player.world = world; // for respawn ground lookup
 const audio = new AudioEngine();
+spells.audio = audio;
 world.settlements.spells = spells; // ruin puzzle uses spell VFX/audio
+player.audio = audio;
 hud.camera = engine.camera;
 const worldState = new WorldState();
 const npcs = new NPCManager(engine.scene, world, worldState);
@@ -57,9 +59,11 @@ spells.onOathlight = (purity) => {
   hud.banner('OATHLIGHT', purity > 0.99
     ? 'Unclouded — the light answers in full'
     : 'The light answers, dimmed by what you have done');
+  audio.castWhoosh(2.4);
 };
 spells.onBloodtithe = (sin, drained) => {
   hud.toast(drained > 0 ? 'The tithe is paid' : 'Nothing near enough to take');
+  audio.castWhoosh(0.28);
 };
 for (const n of npcs.npcs) {
   n.combat = enemies;
@@ -70,10 +74,12 @@ for (const n of npcs.npcs) {
   n.onSlain = (npc) => {
     karma.sin(30, 'killed a bystander');
     hud.toast(`${npc.displayName.toLowerCase()} falls`);
+    audio.impact(1.2, npc.position);
   };
 }
 karma.onOutlawed = () => {
   hud.banner('OUTLAWED', 'Word runs ahead of you now — the valley draws first');
+  audio.impact(1.6);
   spells.onShake?.(0.5);
 };
 karma.onTierChange = (tier, prev) => {
@@ -85,13 +91,13 @@ player.onRespawn = () => {
   spells.lockTarget = null;
   hud.banner('RETURNED TO THE GATE', 'Infamy cleared — level, talents and gear retained');
 };
-const collectibles = new Collectibles(engine.scene, world, player, spells);
+const collectibles = new Collectibles(engine.scene, world, player, spells, audio);
 hud.collectibles = collectibles;
 const props = new PropManager(engine.scene, world);
 spells.props = props;
 // Hand-placed caches: the gear the shop will never stock
-const caches = new Caches(engine.scene, world, spells);
-const plants = new Plants(engine.scene, world, spells);
+const caches = new Caches(engine.scene, world, spells, audio);
+const plants = new Plants(engine.scene, world, spells, audio);
 plants.onHarvest = (node) => {
   hud.toast(`Gathered ${node.itemId === 'emberCap' ? 'Ember Cap' : 'Frost Leaf'}`);
 };
@@ -133,9 +139,10 @@ collectibles.onCollect = () => {
 };
 progression.onLevelUp = (lvl) => {
   hud.banner(`LEVEL ${lvl}`, 'A talent point awaits — press I');
+  audio.castWhoosh(1.8);
 };
 progression.onXp = (amt) => hud.floatXp(amt);
-const weather = new Weather(engine.scene, engine.camera);
+const weather = new Weather(engine.scene, engine.camera, audio);
 const quests = new QuestSystem(container, player, npcs, engine.input);
 dialogue.ctx.quests = quests; // the tree drives the objective tracker
 quests.onReward = (xp) => {
@@ -168,6 +175,8 @@ enemies.onEnemyKilled = (enemy) => {
   inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
 };
 
+const listenerDir = new THREE.Vector3();
+
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
 let trailTimer = 0;
@@ -182,6 +191,7 @@ player.onBroomSummoned = () => {
 player.onFlightBroken = () => {
   hud.toast('You are thrown from the broom');
   spells.onShake?.(0.3);
+  audio.impact(0.8, player.position);
 };
 
 // Stripping a body is its own small transgression, on top of the killing
@@ -193,6 +203,7 @@ function lootBody(npc) {
   for (const [id, n] of Object.entries(haul.items)) inventory.add(id, n);
   if (haul.gear && equipment.grant(haul.gear)) named.push(GEAR[haul.gear].name);
   spells.spawnBurst(npc.position.clone().setY(npc.position.y + 0.5), 16, 3, 0x8a7a5a, 0.7);
+  audio.castWhoosh(0.5);
   hud.toast(named.length ? `Taken: ${named[0]}` : 'You search the body');
   karma.sin(4, 'robbed the dead');
 }
@@ -205,6 +216,7 @@ let parrySlow = 0;
 spells.onCounter = () => {
   hud._counterTimer = 0.75;
   parrySlow = 0.28;
+  audio.castWhoosh(2.2, player.position);
 };
 
 // Refresh IBL environment as the sky changes (every ~6s real time)
@@ -289,6 +301,7 @@ engine.addSystem({
       inventory.add('healPotion', 1);
       progression.addXp(120, 'chest');
       spells.spawnBurst(cav.chestPos.clone().setY(cav.chestPos.y + 1), 40, 5, 0xffd27a, 1.1);
+      audio.castWhoosh(1.5);
       hud.banner('WARDED CHEST', 'Reagents and a draught within');
     }
     // Finisher: F when the Warden is broken triggers the cinematic
@@ -308,7 +321,7 @@ engine.addSystem({
     player.update(dt);
     spells.update(dt);
     enemies.update(dt, elapsed); // drives the boss too — it is in the enemy list
-    props.update(dt, (p, n, s, c, l) => spells.spawnBurst(p, n, s, c, l), null, enemies);
+    props.update(dt, (p, n, s, c, l) => spells.spawnBurst(p, n, s, c, l), audio, enemies);
     world.sky.setFocus(player.position);
     const elev = world.sky.sunElevation ?? 0.5;
     const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
@@ -326,6 +339,7 @@ engine.addSystem({
           2, 1.2, 0x9fd8ff, 0.5);
       }
     }
+    audio.setListener(engine.camera, engine.camera.getWorldDirection(listenerDir));
     // Cinematic grade follows the hour and the sky
     const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
