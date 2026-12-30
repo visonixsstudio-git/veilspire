@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { Inventory } from '../../src/systems/Inventory.js';
 import { Karma } from '../../src/systems/Karma.js';
 import { Progression } from '../../src/systems/Progression.js';
-import { readSection, writeSection } from '../../src/systems/SaveStore.js';
+import {
+  activeSlot, eraseSlot, openSlot, readSection, slotInfo, writeSection,
+} from '../../src/systems/SaveStore.js';
 import { WorldState } from '../../src/systems/WorldState.js';
 
 function fakePlayer() {
@@ -99,5 +101,60 @@ describe('Save document', () => {
     } finally {
       localStorage.setItem = real;
     }
+  });
+});
+
+describe('Save slots', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    openSlot(1);
+  });
+
+  it('keeps three journeys apart', () => {
+    new Progression(fakePlayer()).addXp(80, 'test');
+    openSlot(2);
+    assert.equal(new Progression(fakePlayer()).level, 1);
+    new Inventory(fakePlayer()).addCrowns(500);
+    openSlot(1);
+    assert.equal(new Progression(fakePlayer()).level, 2);
+    assert.equal(new Inventory(fakePlayer()).crowns, 60);
+  });
+
+  it('describes a slot without opening it', () => {
+    openSlot(3);
+    writeSection('progress', { level: 9 });
+    writeSection('meta', { place: 'Mirefall', playTime: 3700, savedAt: 5 });
+    openSlot(1);
+    assert.deepEqual(slotInfo(3), {
+      slot: 3, empty: false, level: 9, place: 'Mirefall', playTime: 3700, savedAt: 5,
+    });
+    assert.equal(slotInfo(2).empty, true);
+    assert.equal(activeSlot(), 1);
+  });
+
+  it('erases one slot and leaves the others', () => {
+    writeSection('progress', { level: 4 });
+    openSlot(2);
+    writeSection('progress', { level: 5 });
+    eraseSlot(2);
+    assert.equal(slotInfo(2).empty, true);
+    assert.equal(slotInfo(1).level, 4);
+  });
+
+  it('puts an old save in the first slot only', () => {
+    localStorage.setItem('veilspire.progress.v1', JSON.stringify({ level: 3 }));
+    assert.equal(slotInfo(2).empty, true);
+    assert.equal(slotInfo(1).level, 3);
+  });
+
+  it('does not bring an old save back after erasing it', () => {
+    localStorage.setItem('veilspire.progress.v1', JSON.stringify({ level: 3 }));
+    eraseSlot(1);
+    assert.equal(slotInfo(1).empty, true);
+  });
+
+  it('refuses a slot that does not exist', () => {
+    assert.equal(openSlot(9), false);
+    assert.equal(activeSlot(), 1);
   });
 });

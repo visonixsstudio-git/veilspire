@@ -128,7 +128,7 @@ equipment.onFound = (g) => {
   const c = equipment.collection;
   hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press I to equip`);
 };
-equipment.equip(equipment.equipped.robe); // apply the saved robe on load
+equipment.onRobeChange(GEAR[equipment.equipped.robe]); // wear the saved robe
 
 // Branching conversations with the professor
 const dialogue = new DialogueRunner({
