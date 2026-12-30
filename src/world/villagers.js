@@ -4,6 +4,8 @@
 // Each has a greeting and a few things to talk about; `when` can hold a topic
 // back until something has happened, given what WorldState remembers.
 
+import { MOUNTAIN_FOLK } from './frostpeak/people.js';
+
 // Bramwell has his stall already; this is only what he has to say
 export const MERCHANT = {
   id: 'bramwell',
@@ -111,4 +113,5 @@ export const VILLAGERS = [
       },
     ],
   },
+  ...MOUNTAIN_FOLK,
 ];

@@ -196,6 +196,7 @@ cairns.onLit = (cairn) => {
     ? 'They can see it from Mirefall'
     : `Lit — ${cairns.lit} of ${cairns.all.length} fires on the mountain`);
   audio.castWhoosh(0.6, cairn.position);
+  if (cairn.great) worldState.set('summitLit');
   progression.addXp(cairn.great ? 150 : 40, 'cairn');
 };
 const quests = new QuestLog(QUESTS, {
@@ -515,7 +516,8 @@ engine.addSystem({
       dt = rawDt * 0.35; // the parry beat
     }
     autosave.update(rawDt);
-    weather.indoors = world.castle.isInsideHall(player.position);
+    weather.indoors = world.castle.isInsideHall(player.position)
+      || world.frostpeak.isInside(player.position);
     const { x, y, z } = player.position;
     weather.frost = frostAt(x, z, y);
     weather.update(dt, elapsed);

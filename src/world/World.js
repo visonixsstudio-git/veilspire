@@ -146,7 +146,7 @@ export class World {
     // Indoor factor eases fog/sun down inside the great hall
     if (playerPos) {
       const inside = (this.castle.isInsideHall(playerPos) || this.cavern.isInside(playerPos)
-        || this.classroom.isInside(playerPos)) ? 1 : 0;
+        || this.classroom.isInside(playerPos) || this.frostpeak.isInside(playerPos)) ? 1 : 0;
       this._interior = THREE.MathUtils.lerp(this._interior ?? 0, inside, 1 - Math.exp(-3 * dt));
       this.sky.interiorFactor = this._interior;
     }
