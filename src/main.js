@@ -38,6 +38,7 @@ import { PauseMenu } from './ui/PauseMenu.js';
 import { SettingsPanel } from './ui/SettingsPanel.js';
 import { settings } from './systems/Settings.js';
 import { KeyBindings } from './core/KeyBindings.js';
+import { KINDS, dropsFrom } from './combat/kinds.js';
 import { LightPool, LIT } from './core/LightPool.js';
 import { labelKeys } from './ui/KeysPanel.js';
 import { prefersTouchLayout } from './util/deviceProfile.js';
@@ -244,16 +245,15 @@ world.settlements.onSolved = () => {
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
-  progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
-  karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
+  const { xp, virtue, crowns } = KINDS[enemy.kind];
+  progression.addXp(xp, 'kill');
+  karma.praise(virtue, 'cleared a fiend');
   worldState.recordKill();
   // Reagent drops feed the brewing loop
-  if (enemy?.isGolem) inventory.add('aetherDust', 1);
-  else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
-  inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
+  for (const [id, n] of Object.entries(dropsFrom(enemy.kind))) inventory.add(id, n);
+  inventory.addCrowns(crowns);
   // Last, so that quest progress is the message left on screen
-  quests.record('kill', enemy?.isBoss ? 'boss' : enemy?.isGolem ? 'golem' : 'wisp',
-    { hour: world.sky.timeOfDay });
+  quests.record('kill', enemy.kind, { hour: world.sky.timeOfDay });
 };
 
 // Title screen. Every system read its save while it was being built, so taking

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chestOf } from './kinds.js';
 
 // First two spells: Arc Bolt (LMB projectile) and Ward (RMB shield bubble).
 // Projectiles carry a point light + trail sprite; impacts spawn a particle
@@ -131,7 +132,7 @@ export class SpellSystem {
     this.addUlt(14);
     // Reflect: send it back as a fast bolt aimed at whoever threw it
     if (sourceEnemy && !sourceEnemy.dead) {
-      const dir = sourceEnemy.position.clone().sub(point).normalize();
+      const dir = chestOf(sourceEnemy, new THREE.Vector3()).sub(point).normalize();
       const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
       mesh.position.copy(point);
       this.scene.add(mesh);
@@ -394,7 +395,7 @@ export class SpellSystem {
     this.camera.getWorldDirection(this._aimDir);
     // Aim at the locked target if one is held, else down the camera ray
     if (this.lockTarget && !this.lockTarget.dead) {
-      this._aimDir.copy(this.lockTarget.position).sub(p.position).normalize();
+      chestOf(this.lockTarget, this._aimDir).sub(p.position).normalize();
     }
     p.applyImpulse(this._aimDir, 26);
     this.player.model.triggerCast();
@@ -517,7 +518,7 @@ export class SpellSystem {
 
     // Aim: locked target if any, else where the camera ray points at range
     const target = this.lockTarget && !this.lockTarget.dead
-      ? this._tmp.copy(this.lockTarget.position)
+      ? chestOf(this.lockTarget, this._tmp)
       : this._tmp.copy(this.camera.position).addScaledVector(this._aimDir, 60);
     const vel = target.sub(tip).normalize().multiplyScalar(BOLT_SPEED);
 

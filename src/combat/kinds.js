@@ -1,0 +1,42 @@
+// What there is to know about each kind of enemy, in one place. Every enemy
+// carries the `kind` it is listed under here.
+//
+//   name    what the map and the target plate call it
+//   chest   height above its position that spells aim for and are measured to
+//   girth   how much room it takes up when a spell lands near it
+//   plate   height above its position where the name plate hangs
+//   quiet   seconds before its lair fills again
+//   xp, virtue, crowns   what the player gets for bringing it down
+//   herb    chance of dropping something to brew with
+//   dust    aether dust it always drops
+//   cover   others will fight from behind it
+
+export const KINDS = {
+  wisp: {
+    name: 'Wisp fiend', chest: 0, girth: 0.8, plate: 1.15, quiet: 240,
+    xp: 30, virtue: 2, crowns: 12, herb: 0.6,
+  },
+  golem: {
+    name: 'Stone golem', chest: 1.8, girth: 1.6, plate: 4, quiet: 420,
+    xp: 90, virtue: 5, crowns: 45, dust: 1, cover: true,
+  },
+  // Its rewards are paid when the Warden is defeated, see main.js
+  boss: { name: 'The Hollow Warden', chest: 1.8, girth: 1.6, plate: 4 },
+};
+
+export const HERBS = ['emberCap', 'frostLeaf'];
+
+// The point spells should fly at
+export function chestOf(enemy, out) {
+  out.copy(enemy.position);
+  out.y += KINDS[enemy.kind]?.chest ?? 0;
+  return out;
+}
+
+export function dropsFrom(kind, random = Math.random) {
+  const { herb = 0, dust = 0 } = KINDS[kind];
+  const drops = {};
+  if (dust) drops.aetherDust = dust;
+  if (random() < herb) drops[HERBS[Math.floor(random() * HERBS.length)]] = 1;
+  return drops;
+}

@@ -23,6 +23,7 @@ export class HollowWarden {
     this.spells = spells;
     this.enemies = enemies;
     this.isBoss = true;
+    this.kind = 'boss';
     this.isGolem = true; // shares the heavy-hit rules
 
     const { x, z } = BOSS_ARENA;

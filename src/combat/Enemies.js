@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Lairs } from './Lairs.js';
+import { KINDS, chestOf } from './kinds.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
 } from './combatMath.js';
@@ -22,6 +23,7 @@ const BOLT_SPEED = 22;
 
 export class WispFiend {
   constructor(scene, world, x, z) {
+    this.kind = 'wisp';
     this.world = world;
     this.scene = scene;
     this.group = new THREE.Group();
@@ -249,6 +251,7 @@ export class StoneGolem {
     this.world = world;
     this.scene = scene;
     this.group = new THREE.Group();
+    this.kind = 'golem';
     this.isGolem = true;
 
     const mat = GOLEM_STONE.clone();
@@ -438,6 +441,8 @@ export class StoneGolem {
   }
 }
 
+const MAKE = { wisp: WispFiend, golem: StoneGolem };
+
 export class EnemyManager {
   constructor(scene, world, player, spells, hud) {
     this.scene = scene;
@@ -446,6 +451,7 @@ export class EnemyManager {
     this.spells = spells;
     this.hud = hud;
     this.enemyBolts = [];
+    this._chest = new THREE.Vector3();
 
     this.boltGeo = new THREE.SphereGeometry(0.16, 8, 6);
 
@@ -457,8 +463,7 @@ export class EnemyManager {
       // Golems guard the deeper woods — heavier fights that reward frost
       ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
     ], (kind, x, z) => {
-      const Kind = kind === 'golem' ? StoneGolem : WispFiend;
-      const enemy = new Kind(scene, world, x, z);
+      const enemy = new MAKE[kind](scene, world, x, z);
       enemy.onKilled = () => this.onEnemyKilled?.(enemy);
       return enemy;
     });
@@ -466,23 +471,21 @@ export class EnemyManager {
   }
 
   _assignCover() {
-    const golems = this.enemies.filter(
-      (enemy) => enemy.isGolem && !enemy.dead && !enemy.isBoss,
-    );
+    const covers = this.enemies.filter((enemy) => KINDS[enemy.kind].cover && !enemy.dead);
     for (const enemy of this.enemies) {
-      if (enemy.isGolem || enemy.isBoss || enemy.dead) {
+      if (enemy.isBoss || KINDS[enemy.kind].cover || enemy.dead) {
         enemy.coverAlly = null;
         continue;
       }
       let best = null;
       let bestDistance = 20 * 20;
-      for (const golem of golems) {
-        const dx = enemy.position.x - golem.position.x;
-        const dz = enemy.position.z - golem.position.z;
+      for (const cover of covers) {
+        const dx = enemy.position.x - cover.position.x;
+        const dz = enemy.position.z - cover.position.z;
         const distance = dx * dx + dz * dz;
         if (distance < bestDistance) {
           bestDistance = distance;
-          best = golem;
+          best = cover;
         }
       }
       enemy.coverAlly = best;
@@ -570,18 +573,12 @@ export class EnemyManager {
     }
   }
 
-  _golemPoint(e) {
-    return (this._gp ??= new THREE.Vector3()).set(e.position.x, e.position.y + 1.8, e.position.z);
-  }
-
   // For player spells: find enemies within radius of a point
   queryHits(point, radius) {
     const out = [];
     for (const e of this.enemies) {
-      // Golems are large: measure to their torso, with a fatter hit radius
-      const r = radius + (e.isGolem ? 1.6 : 0.8);
-      const p = e.isGolem ? this._golemPoint(e) : e.position;
-      if (!e.dead && p.distanceTo(point) < r) out.push(e);
+      const reach = radius + KINDS[e.kind].girth;
+      if (!e.dead && chestOf(e, this._chest).distanceTo(point) < reach) out.push(e);
     }
     return out;
   }

@@ -104,7 +104,7 @@ function setup(scene, ctx) {
     camera.pitch = 0.13;
     camera.targetDistance = camera.currentDistance = 7.8;
     world.sky.timeOfDay = 16.2;
-    const target = ctx.enemies.enemies.find((e) => !e.isBoss && !e.isGolem && !e.dead);
+    const target = ctx.enemies.enemies.find((e) => e.kind === 'wisp' && !e.dead);
     if (target) {
       target.position.set(58, world.groundHeight(58, 52), 52);
       target.group?.position.copy(target.position);

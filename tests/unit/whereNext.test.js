@@ -18,10 +18,10 @@ function setup() {
   const world = {
     enemies: {
       enemies: [
-        { position: { x: 50, z: 0 } },
-        { position: { x: 9, z: 0 }, dead: true },
-        { position: { x: 20, z: 0 } },
-        { position: { x: 3, z: 0 }, isGolem: true },
+        { kind: 'wisp', position: { x: 50, z: 0 } },
+        { kind: 'wisp', position: { x: 9, z: 0 }, dead: true },
+        { kind: 'wisp', position: { x: 20, z: 0 } },
+        { kind: 'golem', position: { x: 3, z: 0 } },
       ],
     },
   };
