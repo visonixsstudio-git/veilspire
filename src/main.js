@@ -17,7 +17,7 @@ world.sky.refreshEnvironment(engine.renderer);
 
 engine.addSystem({
   update(dt, elapsed) {
-    world.update(dt, elapsed);
+    world.update(dt, elapsed, engine.camera.position);
     world.sky.setFocus(engine.camera.position);
     envTimer += dt;
     if (envTimer > 6) {
