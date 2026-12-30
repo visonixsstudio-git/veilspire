@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   heavyArmourMul, bossArmourMul, resolveBossHit, resolveGolemHit,
-  resolveWispHit, flankWaypoint, canStartFinisher, burnDps,
+  resolveWispHit, flankWaypoint, canStartFinisher, burnDps, blockBlow, GUARD,
 } from '../../src/combat/combatMath.js';
 
 describe('combatMath', () => {
@@ -68,5 +68,19 @@ describe('combatMath', () => {
     assert.equal(canStartFinisher(true, true, false), false);
     assert.equal(burnDps(true), 5);
     assert.equal(burnDps(false), 8);
+  });
+
+  it('stops bolts with a shield until it wears out', () => {
+    const first = blockBlow(GUARD, 28, 8);
+    assert.ok(first.felt < 5);
+    assert.equal(first.guard, GUARD - 28);
+    assert.equal(first.broken, false);
+    let guard = GUARD, blows = 0, broken = false;
+    while (!broken) ({ guard, broken } = blockBlow(guard, 28, 8)), blows++;
+    assert.equal(blows, 4);
+  });
+
+  it('knocks a shield aside with a shove', () => {
+    assert.deepEqual(blockBlow(GUARD, 10, 14), { felt: 10, guard: 0, broken: true });
   });
 });

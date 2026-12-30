@@ -76,6 +76,17 @@ export function resolveWispHit(state, damage) {
   };
 }
 
+// A blow landing on a raised shield. Something that shoves hard enough knocks it
+// aside; anything else is mostly stopped, and wears the shield down.
+export const GUARD = 110;
+const BREAKS_GUARD = 14;
+
+export function blockBlow(guard, damage, force) {
+  if (force >= BREAKS_GUARD) return { felt: damage, guard: 0, broken: true };
+  const left = guard - damage;
+  return { felt: damage * 0.12, guard: Math.max(left, 0), broken: left <= 0 };
+}
+
 export function flankWaypoint(
   wispX, wispZ, golemX, golemZ, playerX, playerZ, side = 1,
 ) {

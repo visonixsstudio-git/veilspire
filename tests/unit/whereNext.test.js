@@ -18,10 +18,10 @@ function setup() {
   const world = {
     enemies: {
       enemies: [
-        { position: { x: 50, z: 0 } },
-        { position: { x: 9, z: 0 }, dead: true },
-        { position: { x: 20, z: 0 } },
-        { position: { x: 3, z: 0 }, isGolem: true },
+        { kind: 'wisp', position: { x: 50, z: 0 } },
+        { kind: 'wisp', position: { x: 9, z: 0 }, dead: true },
+        { kind: 'wisp', position: { x: 20, z: 0 } },
+        { kind: 'golem', position: { x: 3, z: 0 } },
       ],
     },
   };
@@ -46,6 +46,19 @@ describe('Where to go next', () => {
     const next = whereNext(quests, npcs, world, HERE);
     assert.equal(next.at, null);
     assert.match(next.label, /0\/5/);
+  });
+
+  it('points at the nearest camp that is still lived in', () => {
+    const { quests, world } = setup();
+    for (const id of ['stones', 'nightwatch']) quests.finish(id);
+    quests.accept('fires');
+    quests.track('fires');
+    world.enemies.camps = [
+      { position: { x: 10, z: 0 }, cleared: true },
+      { position: { x: 90, z: 0 }, cleared: false },
+      { position: { x: 40, z: 0 }, cleared: false },
+    ];
+    assert.equal(whereNext(quests, npcs, world, HERE).at.x, 40);
   });
 
   it('leads back when the work is done, and stops when the story does', () => {

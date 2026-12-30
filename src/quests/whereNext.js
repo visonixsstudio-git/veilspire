@@ -16,18 +16,15 @@ function nearest(points, from) {
   return best;
 }
 
-const ENEMY_KIND = {
-  wisp: (e) => !e.isGolem && !e.isBoss,
-  golem: (e) => e.isGolem && !e.isBoss,
-  boss: (e) => e.isBoss,
-};
-
 function candidates(goal, { enemies, caches, collectibles, plants }) {
   if (goal.place) return [goal.place];
   if (goal.type === 'kill') {
     return enemies.enemies
-      .filter((e) => !e.dead && !e.removed && ENEMY_KIND[goal.what](e))
+      .filter((e) => !e.dead && !e.removed && e.kind === goal.what)
       .map((e) => e.position);
+  }
+  if (goal.type === 'clear') {
+    return enemies.camps.filter((camp) => !camp.cleared).map((camp) => camp.position);
   }
   if (goal.what === 'cache') return caches.caches.map((c) => c.pos);
   if (goal.what === 'shard') return collectibles.shards.map((s) => s.position);

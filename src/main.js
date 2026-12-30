@@ -38,6 +38,9 @@ import { PauseMenu } from './ui/PauseMenu.js';
 import { SettingsPanel } from './ui/SettingsPanel.js';
 import { settings } from './systems/Settings.js';
 import { KeyBindings } from './core/KeyBindings.js';
+import { KINDS, dropsFrom } from './combat/kinds.js';
+import { Bestiary } from './systems/Bestiary.js';
+import { LightPool, LIT } from './core/LightPool.js';
 import { labelKeys } from './ui/KeysPanel.js';
 import { prefersTouchLayout } from './util/deviceProfile.js';
 import { Minimap, LANDMARKS } from './ui/Minimap.js';
@@ -182,7 +185,10 @@ dialogue.ctx.quests = quests; // conversations accept quests and report them
 const tracker = new QuestTracker(container, quests);
 npcs.quests = quests; // so students can talk about what you have done
 const questMarks = new QuestMarks(engine.scene, npcs, quests);
-const journal = new JournalPanel(container, quests, npcs, engine.input);
+const bestiary = new Bestiary();
+bestiary.onMet = (kind) => hud.toast(`New in your journal: ${KINDS[kind].name}`);
+bestiary.onLearned = (kind) => hud.toast(`You know more about the ${KINDS[kind].name.toLowerCase()}`);
+const journal = new JournalPanel(container, quests, npcs, engine.input, bestiary);
 const minimap = new Minimap(container, {
   player, quests, npcs, enemies,
   caches, collectibles, plants, cavern: world.cavern,
@@ -231,6 +237,7 @@ boss.onDefeated = () => {
   karma.praise(25, 'boss');
   inventory.add('aetherDust', 3);
   worldState.set('bossFelled');
+  bestiary.fell('boss');
 };
 // What the player has already done to the world stays done
 if (worldState.has('ringAwakened')) world.settlements.restoreSolved();
@@ -243,16 +250,25 @@ world.settlements.onSolved = () => {
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
-  progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
-  karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
+  const { xp, virtue, crowns } = KINDS[enemy.kind];
+  progression.addXp(xp, 'kill');
+  karma.praise(virtue, 'cleared a fiend');
   worldState.recordKill();
+  bestiary.fell(enemy.kind);
   // Reagent drops feed the brewing loop
-  if (enemy?.isGolem) inventory.add('aetherDust', 1);
-  else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
-  inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
+  for (const [id, n] of Object.entries(dropsFrom(enemy.kind))) inventory.add(id, n);
+  inventory.addCrowns(crowns);
   // Last, so that quest progress is the message left on screen
-  quests.record('kill', enemy?.isBoss ? 'boss' : enemy?.isGolem ? 'golem' : 'wisp',
-    { hour: world.sky.timeOfDay });
+  quests.record('kill', enemy.kind, { hour: world.sky.timeOfDay });
+};
+
+enemies.onCampCleared = (camp) => {
+  hud.banner(camp.name.toUpperCase(), `Cleared — ${camp.purse} crowns among the roots`);
+  audio.castWhoosh(0.6, camp.position);
+  progression.addXp(camp.xp, 'camp');
+  inventory.addCrowns(camp.purse);
+  quests.record('clear', 'camp', { hour: world.sky.timeOfDay });
+  autosave.mark();
 };
 
 // Title screen. Every system read its save while it was being built, so taking
@@ -402,33 +418,9 @@ const applySetting = {
 for (const [name, apply] of Object.entries(applySetting)) apply(settings.get(name));
 settings.onChange((name, value) => applySetting[name]?.(value));
 
-// Point lights are expensive, and how expensive depends on how many are lit:
-// three.js compiles the count into every material, so a light flicking on or
-// off rebuilds the entire program cache — the old distance cull did that every
-// quarter second. Instead exactly LIGHT_POOL of them stay enabled, always the
-// nearest ones. The count never changes, so the shaders never rebuild, and the
-// ones parked far away contribute nothing anyway: every lamp here has a
-// falloff distance well under the range at which it would be swapped out.
-const LIGHT_POOL = 6;
-const allPointLights = [];
-engine.scene.traverse((o) => { if (o.isPointLight) allPointLights.push(o); });
-const lightRank = allPointLights.map((l) => ({ l, d: 0 }));
-let lightCullTimer = 0;
-const _lightPos = new THREE.Vector3();
-
-// Hand the light pool to whichever lamps are nearest, on a slow cadence
-function poolLights(dt) {
-  lightCullTimer -= dt;
-  if (lightCullTimer > 0) return;
-  lightCullTimer = 0.25;
-  for (const e of lightRank) {
-    e.l.getWorldPosition(_lightPos);
-    e.d = _lightPos.distanceToSquared(engine.camera.position);
-  }
-  lightRank.sort((a, b) => a.d - b.d);
-  for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
-  profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
-}
+// Everything that carries a lamp has been built by now
+const lights = new LightPool(engine.scene);
+spells.lights = lights;
 
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
@@ -603,6 +595,7 @@ engine.addSystem({
     }
     player.update(dt);
     spells.update(dt);
+    bestiary.update(dt, enemies.enemies, player);
     enemies.update(dt, elapsed); // drives the boss too — it is in the enemy list
     props.update(dt, (p, n, s, c, l) => spells.spawnBurst(p, n, s, c, l), audio, enemies);
     world.sky.setFocus(player.position);
@@ -630,7 +623,7 @@ engine.addSystem({
   lateUpdate(dt, elapsed) {
     if (title.open) {
       frameTitle(elapsed);
-      poolLights(dt);
+      lights.update(dt, engine.camera);
       return;
     }
     if (pause.open) return;
@@ -667,14 +660,14 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
-    poolLights(dt);
+    lights.update(dt, engine.camera);
     if (engine.input.wasPressed('F3')) profiler.toggle();
     // Pointer lock swallows clicks on the HUD, so '?' does the same job as
     // the button without having to leave the game first
     if (engine.input.wasPressed('Slash')) hud.toggleHelp();
     profiler.render({
       objects: engine.scene.children.length,
-      lights: `${profiler._litLights ?? 0}/${allPointLights.length}`,
+      lights: `${LIT}/${lights.lamps.length}`,
       instanced: world.vegetation.treeLodNear.length + world.vegetation.treeLodFar.length,
       grass: world.vegetation.grass.count,
       props: props.props.filter((p) => !p.broken).length,
@@ -700,7 +693,7 @@ if (import.meta.env.DEV) {
   // Development-only handle for teleport, time control, and inspection.
   // It is removed from production builds.
   window.__game = {
-    engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, collectibles, audio, hud,
+    engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, bestiary, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,

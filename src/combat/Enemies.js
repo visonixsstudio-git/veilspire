@@ -1,5 +1,14 @@
 import * as THREE from 'three';
+import { Camp } from './Camp.js';
+import { CAMPS } from './camps.js';
 import { Lairs } from './Lairs.js';
+import { KINDS, chestOf } from './kinds.js';
+import { insideCollider } from './sight.js';
+import { closestOnPath } from './tactics.js';
+import { HollowArcher } from './hollows/Archer.js';
+import { Gnawling } from './hollows/Gnawling.js';
+import { HollowMender } from './hollows/Mender.js';
+import { ShieldBearer } from './hollows/ShieldBearer.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
 } from './combatMath.js';
@@ -13,8 +22,6 @@ const CORE_MAT = new THREE.MeshStandardMaterial({
   emissive: 0x7a3adf, emissiveIntensity: 1.5,
 });
 const SHARD_MAT = new THREE.MeshStandardMaterial({ color: 0x1c1626, roughness: 0.7, metalness: 0.3 });
-const BOLT_MAT = new THREE.MeshBasicMaterial({ color: 0xc06aff });
-BOLT_MAT.toneMapped = false;
 
 const AGGRO_RANGE = 30;
 const ATTACK_RANGE = 18;
@@ -22,6 +29,7 @@ const BOLT_SPEED = 22;
 
 export class WispFiend {
   constructor(scene, world, x, z) {
+    this.kind = 'wisp';
     this.world = world;
     this.scene = scene;
     this.group = new THREE.Group();
@@ -52,8 +60,7 @@ export class WispFiend {
     this.group.position.copy(this.position);
     scene.add(this.group);
 
-    this.hp = 100;
-    this.maxHp = 100;
+    this.hp = this.maxHp = KINDS.wisp.hp;
     this.state = 'patrol';
     this.patrolAngle = Math.random() * Math.PI * 2;
     this.staggerTimer = 0;
@@ -249,6 +256,7 @@ export class StoneGolem {
     this.world = world;
     this.scene = scene;
     this.group = new THREE.Group();
+    this.kind = 'golem';
     this.isGolem = true;
 
     const mat = GOLEM_STONE.clone();
@@ -303,8 +311,7 @@ export class StoneGolem {
     this.group.position.copy(this.position);
     scene.add(this.group);
 
-    this.hp = 260;
-    this.maxHp = 260;
+    this.hp = this.maxHp = KINDS.golem.hp;
     this.state = 'idle';
     this.facing = 0;
     this.staggerTimer = 0;
@@ -438,6 +445,21 @@ export class StoneGolem {
   }
 }
 
+const MAKE = {
+  wisp: WispFiend, golem: StoneGolem, archer: HollowArcher, shield: ShieldBearer,
+  gnawling: Gnawling, mender: HollowMender,
+};
+
+const LUNGES = 2; // how many of a pack may go for the player at once
+
+// How an enemy's shot looks and what it does. Wisps throw this one, and so do
+// people who have been given a reason to.
+const SHADOW_BOLT = {
+  geometry: new THREE.SphereGeometry(0.16, 8, 6),
+  material: new THREE.MeshBasicMaterial({ color: 0xc06aff, toneMapped: false }),
+  color: 0xc06aff, brightness: 6, reach: 8, damage: 9, life: 3, stopsAtWalls: false,
+};
+
 export class EnemyManager {
   constructor(scene, world, player, spells, hud) {
     this.scene = scene;
@@ -446,9 +468,10 @@ export class EnemyManager {
     this.spells = spells;
     this.hud = hud;
     this.enemyBolts = [];
+    this._chest = new THREE.Vector3();
+    this._from = new THREE.Vector3();
 
-    this.boltGeo = new THREE.SphereGeometry(0.16, 8, 6);
-
+    this.camps = CAMPS.map((data) => new Camp(scene, world, data));
     this.lairs = new Lairs([
       // Packs at the forest edge, east and south of the path
       ['wisp', 58, 52], ['wisp', 66, 44], ['wisp', 50, 66],
@@ -456,9 +479,13 @@ export class EnemyManager {
       ['wisp', -52, 70], ['wisp', -44, 82],
       // Golems guard the deeper woods — heavier fights that reward frost
       ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
-    ], (kind, x, z) => {
-      const Kind = kind === 'golem' ? StoneGolem : WispFiend;
-      const enemy = new Kind(scene, world, x, z);
+      ...this.camps.flatMap((camp) => camp.keepers.map(
+        ([kind, x, z]) => [kind, camp.x + x, camp.z + z, camp],
+      )),
+    ], (kind, x, z, camp) => {
+      const enemy = new MAKE[kind](scene, world, x, z);
+      enemy.field = this;
+      camp?.join(enemy);
       enemy.onKilled = () => this.onEnemyKilled?.(enemy);
       return enemy;
     });
@@ -466,27 +493,44 @@ export class EnemyManager {
   }
 
   _assignCover() {
-    const golems = this.enemies.filter(
-      (enemy) => enemy.isGolem && !enemy.dead && !enemy.isBoss,
-    );
+    const covers = this.enemies.filter((enemy) => KINDS[enemy.kind].cover && !enemy.dead);
     for (const enemy of this.enemies) {
-      if (enemy.isGolem || enemy.isBoss || enemy.dead) {
+      if (enemy.isBoss || KINDS[enemy.kind].cover || enemy.dead) {
         enemy.coverAlly = null;
         continue;
       }
       let best = null;
       let bestDistance = 20 * 20;
-      for (const golem of golems) {
-        const dx = enemy.position.x - golem.position.x;
-        const dz = enemy.position.z - golem.position.z;
+      for (const cover of covers) {
+        const dx = enemy.position.x - cover.position.x;
+        const dz = enemy.position.z - cover.position.z;
         const distance = dx * dx + dz * dz;
         if (distance < bestDistance) {
           bestDistance = distance;
-          best = golem;
+          best = cover;
         }
       }
       enemy.coverAlly = best;
     }
+  }
+
+  // Every gnawling in the fight gets a place in the ring around the player
+  _assignRing() {
+    const pack = this.enemies.filter(
+      (e) => e.kind === 'gnawling' && !e.dead && e.state === 'fight',
+    );
+    pack.forEach((gnawling, i) => {
+      gnawling.place = i;
+      gnawling.packSize = pack.length;
+    });
+    this.lunging = pack.filter((e) => e.lunging).length;
+  }
+
+  // Asked by a gnawling that would like to bite
+  mayLunge() {
+    if (this.lunging >= LUNGES) return false;
+    this.lunging++;
+    return true;
   }
 
   // Golem ground slam: shockwave ring, debris, camera kick, radial damage
@@ -512,18 +556,49 @@ export class EnemyManager {
     }
   }
 
-  fireEnemyBolt(origin, vel, owner = null) {
-    const mesh = new THREE.Mesh(this.boltGeo, BOLT_MAT);
+  // A blow from close by, at anyone within `radius` of a point. The ward stops
+  // it, and a ward raised in time leaves whoever swung wide open.
+  strike(owner, point, radius, damage) {
+    const chest = this._chest.copy(this.player.position);
+    chest.y += 1;
+    if (chest.distanceTo(point) > radius) {
+      this.sound(0.7, point);
+      return false;
+    }
+    if (this.spells.wardActive) {
+      if (!this.spells.tryCounter(chest.clone(), owner)) {
+        this.spells.wardFlash();
+        this.spells.spawnBurst(chest, 12, 5, 0x7fb8ff);
+        this.player.mana = Math.max(0, this.player.mana - damage * 0.6);
+        this.spells.addUlt(4);
+      }
+      return false;
+    }
+    this.player.takeDamage(damage);
+    this.spells.spawnBurst(chest, 12, 5, 0xc8b090);
+    this.spells.onShake?.(0.24);
+    this.spells.audio?.impact(0.8, point);
+    this.spells.addUlt(8);
+    return true;
+  }
+
+  sound(pitch, pos) {
+    this.spells.audio?.castWhoosh(pitch, pos);
+  }
+
+  fireEnemyBolt(origin, vel, owner = null, look = SHADOW_BOLT) {
+    const mesh = new THREE.Mesh(look.geometry, look.material);
     mesh.position.copy(origin);
-    const light = new THREE.PointLight(0xc06aff, 6, 8, 2);
-    mesh.add(light);
+    mesh.lookAt(origin.x + vel.x, origin.y + vel.y, origin.z + vel.z);
     this.scene.add(mesh);
-    this.enemyBolts.push({ mesh, vel: vel.clone(), life: 3, owner });
+    const glow = this.spells.lights.follow(mesh, look.color, look.brightness, look.reach);
+    this.enemyBolts.push({ mesh, vel: vel.clone(), life: look.life, owner, glow, look });
   }
 
   update(dt, elapsed) {
     this.enemies.push(...this.lairs.update(dt, this.player.position));
     this._assignCover();
+    this._assignRing();
     const fireBolt = (o, v, owner) => this.fireEnemyBolt(o, v, owner);
     const burst = (p, n, s, c) => this.spells.spawnBurst(p, n, s, c);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -531,21 +606,31 @@ export class EnemyManager {
       e.update(dt, elapsed, this.player, fireBolt, burst, (o, r) => this.golemSlam(o, r));
       if (e.removed) this.enemies.splice(i, 1);
     }
+    for (const camp of this.camps) {
+      camp.update(dt, elapsed);
+      if (camp.cleared || !camp.empty) continue;
+      camp.cleared = true;
+      this.onCampCleared?.(camp);
+    }
 
     // Enemy bolts: move, collide with player / ward / terrain
     for (let i = this.enemyBolts.length - 1; i >= 0; i--) {
       const b = this.enemyBolts[i];
       b.life -= dt;
-      b.mesh.position.addScaledVector(b.vel, dt);
       const p = b.mesh.position;
+      const from = this._from.copy(p);
+      p.addScaledVector(b.vel, dt);
       let done = b.life <= 0;
 
-      if (!done && p.y < this.world.groundHeight(p.x, p.z) + 0.1) {
-        this.spells.spawnBurst(p, 10, 4, 0xc06aff);
+      if (!done && (p.y < this.world.groundHeight(p.x, p.z) + 0.1
+        || (b.look.stopsAtWalls && insideCollider(this.world, p)))) {
+        this.spells.spawnBurst(p, 10, 4, b.look.color);
         done = true;
       }
       if (!done) {
-        const toPlayer = p.distanceTo(this.player.position.clone().setY(this.player.position.y + 1.1));
+        const chest = this._chest.copy(this.player.position);
+        chest.y += 1.1;
+        const toPlayer = chest.distanceTo(closestOnPath(from, p, chest));
         if (this.spells.wardActive && toPlayer < 1.6) {
           // A ward raised at the last moment parries and reflects instead
           if (!this.spells.tryCounter(p.clone(), b.owner, b.vel)) {
@@ -556,32 +641,27 @@ export class EnemyManager {
           }
           done = true;
         } else if (toPlayer < 0.9) {
-          this.player.takeDamage(9);
-          this.spells.spawnBurst(p, 14, 5, 0xc06aff);
+          this.player.takeDamage(b.look.damage);
+          this.spells.spawnBurst(p, 14, 5, b.look.color);
           this.spells.onShake?.(0.22);
           this.spells.addUlt(8);
           done = true;
         }
       }
       if (done) {
+        this.spells.lights.putOut(b.glow);
         this.scene.remove(b.mesh);
         this.enemyBolts.splice(i, 1);
       }
     }
   }
 
-  _golemPoint(e) {
-    return (this._gp ??= new THREE.Vector3()).set(e.position.x, e.position.y + 1.8, e.position.z);
-  }
-
   // For player spells: find enemies within radius of a point
   queryHits(point, radius) {
     const out = [];
     for (const e of this.enemies) {
-      // Golems are large: measure to their torso, with a fatter hit radius
-      const r = radius + (e.isGolem ? 1.6 : 0.8);
-      const p = e.isGolem ? this._golemPoint(e) : e.position;
-      if (!e.dead && p.distanceTo(point) < r) out.push(e);
+      const reach = radius + KINDS[e.kind].girth;
+      if (!e.dead && chestOf(e, this._chest).distanceTo(point) < reach) out.push(e);
     }
     return out;
   }

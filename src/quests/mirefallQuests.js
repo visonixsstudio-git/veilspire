@@ -120,4 +120,55 @@ export const MIREFALL_QUESTS = [
         'in the second boot. You have it.',
     },
   },
+  {
+    id: 'bitten',
+    kind: 'side',
+    title: 'Something in the Long Grass',
+    giver: 'orla',
+    after: ['remedy'],
+    summary: 'Orla has bandaged five ankles this week, all bitten by the same small teeth. ' +
+      'Gnawlings are nesting in the meadow and the western copse.',
+    goals: [{ type: 'kill', what: 'gnawling', count: 8, text: 'Bring down gnawlings' }],
+    reward: { crowns: 110, xp: 140, virtue: 9, items: { healPotion: 2 } },
+    returnText: 'Tell Orla the grass is safer',
+    gossip: 'You can cross the meadow in short socks again. Nobody has, but you can.',
+    talk: {
+      ask: 'Another patient?',
+      offer: 'The fifth this week, and every one bitten at the ankle. Something is nesting ' +
+        'in the long grass. I can keep bandaging, or somebody can go and ask it to stop.',
+      yes: 'I will ask it firmly.',
+      accepted: 'They go round behind you, all of the bitten say so. Keep turning. And wear ' +
+        'proper boots.',
+      waiting: 'Two more since you left. One of them had gone to look for the others.',
+      report: 'Eight fewer sets of teeth.',
+      thanks: 'Then I might get to the end of a cup of tea. Let me see your ankles. Hm. Take ' +
+        'these anyway.',
+    },
+  },
+  {
+    id: 'shorelights',
+    kind: 'side',
+    title: 'Lights on the Shore',
+    giver: 'fenn',
+    after: ['lakekeeps'],
+    summary: 'Old Fenn has seen green lights moving among the trees at night. They belong to ' +
+      'the menders, who keep the rest of the Hollow on their feet.',
+    goals: [{ type: 'kill', what: 'mender', count: 2, text: 'Bring down Hollow menders' }],
+    reward: { crowns: 160, xp: 190, virtue: 10, items: { manaPotion: 1, aetherDust: 1 } },
+    returnText: 'Tell Old Fenn the lights are out',
+    gossip: 'Old Fenn says the shore is properly dark again. He sounded pleased about it.',
+    talk: {
+      ask: 'Seen anything new out there?',
+      offer: 'Green lights, down the shore. I took them for fishermen until one of them put ' +
+        'its hand on a broken thing and the broken thing got up. I should not like that to ' +
+        'become usual.',
+      yes: 'I will put the lights out.',
+      accepted: 'See to the one with the staff before anybody else, or you will be there all ' +
+        'night. My father said that about geese, but it holds.',
+      waiting: 'Still green out there. I counted.',
+      report: 'It is dark on the shore, Fenn.',
+      thanks: 'Dark. Good. A lake ought to be dark at night, it is most of the point of one. ' +
+        'Here. It was in with the hooks.',
+    },
+  },
 ];

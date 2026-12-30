@@ -1,3 +1,4 @@
+import { KINDS } from '../combat/kinds.js';
 import { CASTLE_PLATEAU, LAKE } from '../world/Terrain.js';
 import { RUINS, VILLAGE } from '../world/Settlements.js';
 import { CAVERN } from '../world/Cavern.js';
@@ -434,8 +435,7 @@ export class Minimap {
         key: `enemy-${enemy.group?.uuid ?? `${enemy.position.x}:${enemy.position.z}`}`,
         kind: 'enemy',
         boss: !!enemy.isBoss,
-        label: enemy.isBoss ? 'The Hollow Warden'
-          : enemy.isGolem ? 'Stone golem' : 'Wisp fiend',
+        label: KINDS[enemy.kind].name,
         x: enemy.position.x,
         z: enemy.position.z,
       });

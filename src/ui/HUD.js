@@ -1,3 +1,4 @@
+import { KINDS, chestOf } from '../combat/kinds.js';
 import * as THREE from 'three';
 
 // DOM-based HUD: health/mana orbs, spell slots, crosshair, time-of-day,
@@ -486,7 +487,7 @@ export class HUD {
 
   // Projects the target into NDC in _targetPos. False when it is behind us.
   _projectTarget(t) {
-    this._targetPos.copy(t.position).project(this.camera);
+    chestOf(t, this._targetPos).project(this.camera);
     return this._targetPos.z < 1;
   }
 
@@ -495,7 +496,7 @@ export class HUD {
     // Anchor in world space, above the head, so the plate keeps its distance
     // from the target as you close in rather than drifting across it
     const v = this._platePos.copy(t.position);
-    v.y += t.isGolem ? 4.0 : 1.15;
+    v.y += KINDS[t.kind]?.plate ?? 1.15;
     v.project(this.camera);
     el.style.left = `${(v.x * 0.5 + 0.5) * 100}%`;
     el.style.top = `${(-v.y * 0.5 + 0.5) * 100}%`;
@@ -503,7 +504,7 @@ export class HUD {
     this.targetFill.style.width = `${frac * 100}%`;
     if (this._targetRef !== t) {
       this._targetRef = t;
-      this.targetName.textContent = t.displayName ?? (t.isGolem ? 'STONE GOLEM' : 'WISP FIEND');
+      this.targetName.textContent = t.displayName ?? KINDS[t.kind].name.toUpperCase();
     }
     const burning = t.burnTimer > 0;
     const frozen = t.frozenTimer > 0;
@@ -512,6 +513,7 @@ export class HUD {
     // Frost matters most: it is what strips a golem's armour
     this.targetState.textContent = frozen ? 'FROZEN'
       : burning ? 'BURNING'
-      : t.staggerTimer > 0 ? 'STAGGERED' : '';
+      : t.staggerTimer > 0 ? 'STAGGERED'
+      : t.guarding ? 'SHIELDED' : '';
   }
 }
