@@ -174,8 +174,8 @@ player.maxMana += quests.manaEarned;
 dialogue.ctx.quests = quests; // conversations accept quests and report them
 const tracker = new QuestTracker(container, quests);
 const minimap = new Minimap(container, {
-  player, worldState, quests, npcs, enemies, boss,
-  caches, collectibles, cavern: world.cavern,
+  player, quests, npcs, enemies,
+  caches, collectibles, plants, cavern: world.cavern,
 });
 // Every system has read its part of the save by now, so the player can be put
 // back with the health and mana those parts add up to

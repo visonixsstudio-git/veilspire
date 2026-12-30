@@ -23,6 +23,7 @@ export const QUESTS = [
       'the academy. Professor Maelis wants their number thinned.',
     goals: [{ type: 'kill', what: 'wisp', count: 5, text: 'Slay corrupted wisps' }],
     reward: { crowns: 120, xp: 150, virtue: 18, mana: 25 },
+    offerText: 'Meet Professor Maelis',
     returnText: 'Return to Professor Maelis',
   },
   {
@@ -39,7 +40,8 @@ export const QUESTS = [
     }],
     // What the professor pays depends on how honestly you answer
     reward: { virtue: 18 },
-    returnText: 'Return to Professor Maelis',
+    offerText: 'Ask about the old ring',
+    returnText: 'Report the awakened ring',
   },
   {
     id: 'warden',
@@ -54,6 +56,6 @@ export const QUESTS = [
       place: { x: BOSS_ARENA.x, z: BOSS_ARENA.z },
     }],
     reward: { crowns: 400, xp: 300, virtue: 18 },
-    returnText: 'Return to Professor Maelis',
+    returnText: 'Report the Warden’s fall',
   },
 ];

@@ -436,6 +436,8 @@ export class NPCManager {
     // Bramwell the trader keeps the Mirefall market stall
     this.merchant = new NPC(scene, world, rng, true);
     this.merchant.isMerchant = true;
+    this.merchant.id = 'bramwell';
+    this.merchant.fullName = 'Bramwell';
     this.merchant.essential = true;
     this.merchant.placeAt(142, 247); // beside the village stalls
     this.merchant.facing = Math.PI * 0.5;
@@ -446,12 +448,17 @@ export class NPCManager {
 
     // Professor Maelis holds post by the gate — the first quest giver
     this.professor = new NPC(scene, world, rng, true);
+    this.professor.id = 'maelis';
+    this.professor.fullName = 'Professor Maelis';
     this.professor.essential = true;
     this.professor.hp = this.professor.maxHp = 140; // a tutor, not a first-year
     this.professor.placeAt(ZONES.gate.x + 3, ZONES.gate.z + 4);
     this.professor.facing = Math.PI; // faces the approach
     this.npcs.push(this.professor);
   }
+
+  // Someone with a name of their own, wherever they are
+  person(id) { return this.npcs.find((n) => n.id === id) ?? null; }
 
   // Called by the spell system so player magic reaches people, not just fiends
   queryHits(point, radius) {
