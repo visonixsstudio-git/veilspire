@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { chestOf } from './kinds.js';
+import { insideCollider } from './sight.js';
 
 // First two spells: Arc Bolt (LMB projectile) and Ward (RMB shield bubble).
 // Projectiles carry a point light + trail sprite; impacts spawn a particle
@@ -647,13 +648,7 @@ export class SpellSystem {
       // Terrain hit
       if (!hit && p.y < this.world.groundHeight(p.x, p.z) + 0.1) { hit = true; hitGround = true; }
       // Collider hit
-      if (!hit) {
-        for (const c of this.world.collidersNear(p.x, p.z, 1)) {
-          if (c.type === 'cylinder') {
-            if (p.y < c.topY && Math.hypot(p.x - c.x, p.z - c.z) < c.r + 0.15) { hit = true; break; }
-          } else if (c.box.distanceToPoint(p) < 0.15) { hit = true; break; }
-        }
-      }
+      if (!hit) hit = insideCollider(this.world, p);
 
       if (hit) {
         this.world.classroom?.hitDummies(p, 0.6, false);

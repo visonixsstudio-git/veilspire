@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Lairs } from './Lairs.js';
 import { KINDS, chestOf } from './kinds.js';
+import { insideCollider } from './sight.js';
+import { closestOnPath } from './tactics.js';
+import { HollowArcher } from './hollows/Archer.js';
 import {
   resolveWispHit, resolveGolemHit, flankWaypoint, burnDps,
 } from './combatMath.js';
@@ -14,8 +17,6 @@ const CORE_MAT = new THREE.MeshStandardMaterial({
   emissive: 0x7a3adf, emissiveIntensity: 1.5,
 });
 const SHARD_MAT = new THREE.MeshStandardMaterial({ color: 0x1c1626, roughness: 0.7, metalness: 0.3 });
-const BOLT_MAT = new THREE.MeshBasicMaterial({ color: 0xc06aff });
-BOLT_MAT.toneMapped = false;
 
 const AGGRO_RANGE = 30;
 const ATTACK_RANGE = 18;
@@ -54,8 +55,7 @@ export class WispFiend {
     this.group.position.copy(this.position);
     scene.add(this.group);
 
-    this.hp = 100;
-    this.maxHp = 100;
+    this.hp = this.maxHp = KINDS.wisp.hp;
     this.state = 'patrol';
     this.patrolAngle = Math.random() * Math.PI * 2;
     this.staggerTimer = 0;
@@ -306,8 +306,7 @@ export class StoneGolem {
     this.group.position.copy(this.position);
     scene.add(this.group);
 
-    this.hp = 260;
-    this.maxHp = 260;
+    this.hp = this.maxHp = KINDS.golem.hp;
     this.state = 'idle';
     this.facing = 0;
     this.staggerTimer = 0;
@@ -441,7 +440,15 @@ export class StoneGolem {
   }
 }
 
-const MAKE = { wisp: WispFiend, golem: StoneGolem };
+const MAKE = { wisp: WispFiend, golem: StoneGolem, archer: HollowArcher };
+
+// How an enemy's shot looks and what it does. Wisps throw this one, and so do
+// people who have been given a reason to.
+const SHADOW_BOLT = {
+  geometry: new THREE.SphereGeometry(0.16, 8, 6),
+  material: new THREE.MeshBasicMaterial({ color: 0xc06aff, toneMapped: false }),
+  color: 0xc06aff, brightness: 6, reach: 8, damage: 9, life: 3, stopsAtWalls: false,
+};
 
 export class EnemyManager {
   constructor(scene, world, player, spells, hud) {
@@ -452,8 +459,7 @@ export class EnemyManager {
     this.hud = hud;
     this.enemyBolts = [];
     this._chest = new THREE.Vector3();
-
-    this.boltGeo = new THREE.SphereGeometry(0.16, 8, 6);
+    this._from = new THREE.Vector3();
 
     this.lairs = new Lairs([
       // Packs at the forest edge, east and south of the path
@@ -462,8 +468,12 @@ export class EnemyManager {
       ['wisp', -52, 70], ['wisp', -44, 82],
       // Golems guard the deeper woods — heavier fights that reward frost
       ['golem', 112, 78], ['golem', -96, 128], ['golem', 136, -96],
+      // Archers watch the eastern woods and the road to the old stones
+      ['archer', 120, -60], ['archer', 127, -51],
+      ['archer', -150, -20], ['archer', -142, -29],
     ], (kind, x, z) => {
       const enemy = new MAKE[kind](scene, world, x, z);
+      enemy.field = this;
       enemy.onKilled = () => this.onEnemyKilled?.(enemy);
       return enemy;
     });
@@ -515,12 +525,17 @@ export class EnemyManager {
     }
   }
 
-  fireEnemyBolt(origin, vel, owner = null) {
-    const mesh = new THREE.Mesh(this.boltGeo, BOLT_MAT);
+  sound(pitch, pos) {
+    this.spells.audio?.castWhoosh(pitch, pos);
+  }
+
+  fireEnemyBolt(origin, vel, owner = null, look = SHADOW_BOLT) {
+    const mesh = new THREE.Mesh(look.geometry, look.material);
     mesh.position.copy(origin);
+    mesh.lookAt(origin.x + vel.x, origin.y + vel.y, origin.z + vel.z);
     this.scene.add(mesh);
-    const glow = this.spells.lights.follow(mesh, 0xc06aff, 6, 8);
-    this.enemyBolts.push({ mesh, vel: vel.clone(), life: 3, owner, glow });
+    const glow = this.spells.lights.follow(mesh, look.color, look.brightness, look.reach);
+    this.enemyBolts.push({ mesh, vel: vel.clone(), life: look.life, owner, glow, look });
   }
 
   update(dt, elapsed) {
@@ -538,16 +553,20 @@ export class EnemyManager {
     for (let i = this.enemyBolts.length - 1; i >= 0; i--) {
       const b = this.enemyBolts[i];
       b.life -= dt;
-      b.mesh.position.addScaledVector(b.vel, dt);
       const p = b.mesh.position;
+      const from = this._from.copy(p);
+      p.addScaledVector(b.vel, dt);
       let done = b.life <= 0;
 
-      if (!done && p.y < this.world.groundHeight(p.x, p.z) + 0.1) {
-        this.spells.spawnBurst(p, 10, 4, 0xc06aff);
+      if (!done && (p.y < this.world.groundHeight(p.x, p.z) + 0.1
+        || (b.look.stopsAtWalls && insideCollider(this.world, p)))) {
+        this.spells.spawnBurst(p, 10, 4, b.look.color);
         done = true;
       }
       if (!done) {
-        const toPlayer = p.distanceTo(this.player.position.clone().setY(this.player.position.y + 1.1));
+        const chest = this._chest.copy(this.player.position);
+        chest.y += 1.1;
+        const toPlayer = chest.distanceTo(closestOnPath(from, p, chest));
         if (this.spells.wardActive && toPlayer < 1.6) {
           // A ward raised at the last moment parries and reflects instead
           if (!this.spells.tryCounter(p.clone(), b.owner, b.vel)) {
@@ -558,8 +577,8 @@ export class EnemyManager {
           }
           done = true;
         } else if (toPlayer < 0.9) {
-          this.player.takeDamage(9);
-          this.spells.spawnBurst(p, 14, 5, 0xc06aff);
+          this.player.takeDamage(b.look.damage);
+          this.spells.spawnBurst(p, 14, 5, b.look.color);
           this.spells.onShake?.(0.22);
           this.spells.addUlt(8);
           done = true;

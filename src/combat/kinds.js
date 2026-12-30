@@ -1,6 +1,7 @@
 // What there is to know about each kind of enemy, in one place. Every enemy
 // carries the `kind` it is listed under here.
 //
+//   hp      how much it can take (the Warden keeps its own count)
 //   name    what the map and the target plate call it
 //   chest   height above its position that spells aim for and are measured to
 //   girth   how much room it takes up when a spell lands near it
@@ -13,12 +14,16 @@
 
 export const KINDS = {
   wisp: {
-    name: 'Wisp fiend', chest: 0, girth: 0.8, plate: 1.15, quiet: 240,
+    name: 'Wisp fiend', hp: 100, chest: 0, girth: 0.8, plate: 1.15, quiet: 240,
     xp: 30, virtue: 2, crowns: 12, herb: 0.6,
   },
   golem: {
-    name: 'Stone golem', chest: 1.8, girth: 1.6, plate: 4, quiet: 420,
+    name: 'Stone golem', hp: 260, chest: 1.8, girth: 1.6, plate: 4, quiet: 420,
     xp: 90, virtue: 5, crowns: 45, dust: 1, cover: true,
+  },
+  archer: {
+    name: 'Hollow archer', hp: 70, chest: 1.2, girth: 0.7, plate: 2.5, quiet: 300,
+    xp: 45, virtue: 2, crowns: 18, herb: 0.5,
   },
   // Its rewards are paid when the Warden is defeated, see main.js
   boss: { name: 'The Hollow Warden', chest: 1.8, girth: 1.6, plate: 4 },
