@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Engine } from './core/Engine.js';
 import { World } from './world/World.js';
+import { CASTLE_PLATEAU } from './world/Terrain.js';
 import { Player } from './player/Player.js';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera.js';
 import { SpellSystem } from './combat/SpellSystem.js';
@@ -18,6 +19,7 @@ import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Karma } from './systems/Karma.js';
 import { Autosave } from './systems/Autosave.js';
+import { activeSlot, eraseSlot, openSlot, slotInfo } from './systems/SaveStore.js';
 import { Profiler } from './core/Profiler.js';
 import { Equipment, GEAR } from './systems/Equipment.js';
 import { Caches } from './world/Caches.js';
@@ -26,6 +28,7 @@ import { DialogueRunner, MAELIS_TREE } from './systems/DialogueTree.js';
 import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
 import { MobileControls } from './ui/MobileControls.js';
+import { TitleScreen } from './ui/TitleScreen.js';
 import { Minimap, LANDMARKS } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
 
@@ -167,10 +170,7 @@ const minimap = new Minimap(container, {
 const autosave = new Autosave({ player, sky: world.sky, landmarks: LANDMARKS });
 autosave.onBeforeSave = () => karma.save();
 autosave.onSaved = () => hud.showSaved();
-if (!capturing) {
-  if (autosave.restore()) camera.snapToPlayer();
-  autosave.start();
-}
+if (!capturing && autosave.restore()) camera.snapToPlayer();
 // Closing the tab, or a phone putting the browser to sleep
 window.addEventListener('pagehide', () => autosave.save());
 document.addEventListener('visibilitychange', () => {
@@ -212,6 +212,79 @@ enemies.onEnemyKilled = (enemy) => {
   inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
 };
 
+// Title screen. Every system read its save while it was being built, so taking
+// up a different slot means loading the page again; a note left in the session
+// skips the title on the way back in.
+const SKIP_TITLE = 'veilspire.skipTitle';
+const bootedFresh = slotInfo(activeSlot()).empty;
+
+function startPlaying() {
+  title.close();
+  engine.input.setMenuOpen(false);
+  engine.input.suspended = false;
+  autosave.start();
+}
+
+function reloadInto(slot) {
+  openSlot(slot);
+  try { sessionStorage.setItem(SKIP_TITLE, '1'); } catch { /* shows the title again */ }
+  window.location.reload();
+}
+
+const title = new TitleScreen(container, {
+  onContinue(slot) {
+    if (slot !== activeSlot()) { reloadInto(slot); return; }
+    startPlaying();
+    engine.input.lockPointer();
+  },
+  onNew(slot) {
+    eraseSlot(slot);
+    if (slot !== activeSlot() || !bootedFresh) { reloadInto(slot); return; }
+    startPlaying();
+    engine.input.lockPointer();
+  },
+});
+
+function shouldSkipTitle() {
+  try {
+    const skip = sessionStorage.getItem(SKIP_TITLE) === '1';
+    sessionStorage.removeItem(SKIP_TITLE);
+    return skip;
+  } catch { return false; }
+}
+
+if (!capturing) {
+  if (shouldSkipTitle()) {
+    startPlaying();
+  } else {
+    title.show();
+    engine.input.setMenuOpen(true);
+  }
+}
+
+const titleFocus = new THREE.Vector3(CASTLE_PLATEAU.x, 0, CASTLE_PLATEAU.z);
+titleFocus.y = world.groundHeight(titleFocus.x, titleFocus.z);
+
+// Behind the title the valley goes on with its weather, and nothing else
+function updateTitle(dt, elapsed) {
+  title.update(engine.input);
+  engine.input.suspended = true;
+  weather.update(dt, elapsed);
+  world.update(dt, elapsed, weather, titleFocus);
+  world.sky.setFocus(titleFocus);
+  audio.update(dt, 1);
+}
+
+// A slow drift from side to side, looking up the approach at the academy
+function frameTitle(elapsed) {
+  const angle = 0.25 + Math.sin(elapsed * 0.045) * 0.5;
+  const x = titleFocus.x + Math.sin(angle) * 125;
+  const z = titleFocus.z + Math.cos(angle) * 125;
+  const y = Math.max(titleFocus.y + 14, world.groundHeight(x, z) + 12);
+  engine.camera.position.set(x, y, z);
+  engine.camera.lookAt(titleFocus.x, titleFocus.y + 22, titleFocus.z);
+}
+
 const listenerDir = new THREE.Vector3();
 
 // Profiler + adaptive quality (F3 toggles the overlay)
@@ -238,6 +311,20 @@ engine.scene.traverse((o) => { if (o.isPointLight) allPointLights.push(o); });
 const lightRank = allPointLights.map((l) => ({ l, d: 0 }));
 let lightCullTimer = 0;
 const _lightPos = new THREE.Vector3();
+
+// Hand the light pool to whichever lamps are nearest, on a slow cadence
+function poolLights(dt) {
+  lightCullTimer -= dt;
+  if (lightCullTimer > 0) return;
+  lightCullTimer = 0.25;
+  for (const e of lightRank) {
+    e.l.getWorldPosition(_lightPos);
+    e.d = _lightPos.distanceToSquared(engine.camera.position);
+  }
+  lightRank.sort((a, b) => a.d - b.d);
+  for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
+  profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
+}
 
 // Finisher cinematic: slow-motion orbit around the killing blow
 const cinematic = { active: false, t: 0 };
@@ -288,6 +375,10 @@ world.sky.refreshEnvironment(engine.renderer);
 
 engine.addSystem({
   update(rawDt, elapsed) {
+    if (title.open) {
+      updateTitle(rawDt, elapsed);
+      return;
+    }
     // Slow-mo during the finisher, easing back to normal as it ends
     let dt = rawDt;
     if (cinematic.active) {
@@ -411,7 +502,12 @@ engine.addSystem({
     const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
     engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
   },
-  lateUpdate(dt) {
+  lateUpdate(dt, elapsed) {
+    if (title.open) {
+      frameTitle(elapsed);
+      poolLights(dt);
+      return;
+    }
     // Cinematic camera: slow orbit framing the Warden and the player
     if (cinematic.active) {
       const t = cinematic.t;
@@ -445,18 +541,7 @@ engine.addSystem({
       engine.scene.fog.color.setHex(0x0d3540);
       engine.scene.fog.density = 0.045;
     }
-    // Hand the light pool to whichever lamps are nearest, on a slow cadence
-    lightCullTimer -= dt;
-    if (lightCullTimer <= 0) {
-      lightCullTimer = 0.25;
-      for (const e of lightRank) {
-        e.l.getWorldPosition(_lightPos);
-        e.d = _lightPos.distanceToSquared(engine.camera.position);
-      }
-      lightRank.sort((a, b) => a.d - b.d);
-      for (let i = 0; i < lightRank.length; i++) lightRank[i].l.visible = i < LIGHT_POOL;
-      profiler._litLights = Math.min(LIGHT_POOL, lightRank.length);
-    }
+    poolLights(dt);
     if (engine.input.wasPressed('F3')) profiler.toggle();
     // Pointer lock swallows clicks on the HUD, so '?' does the same job as
     // the button without having to leave the game first
@@ -492,7 +577,7 @@ if (import.meta.env.DEV) {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
-    minimap, autosave,
+    minimap, autosave, title,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);
     },
