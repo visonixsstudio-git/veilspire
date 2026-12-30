@@ -28,6 +28,11 @@ engine.addSystem({
       envTimer = 0;
       world.sky.refreshEnvironment(engine.renderer);
     }
+    // Cinematic grade follows the hour and the sky
+    const elev = world.sky.sunElevation ?? 0.5;
+    const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
+    const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
+    engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
   },
 });
 

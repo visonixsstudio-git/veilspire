@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GradingPass } from './GradingPass.js';
 import { Input } from './Input.js';
 import { OPTIMIZED, opt } from '../util/perfFlags.js';
 import { prefersTouchLayout } from '../util/deviceProfile.js';
@@ -48,6 +49,9 @@ export class Engine {
       0.35, 0.6, 0.85);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    // Grade after OutputPass so we work in display space
+    this.grading = new GradingPass();
+    this.composer.addPass(this.grading);
 
     this.input = new Input(this.renderer.domElement);
     this.clock = new THREE.Clock();
