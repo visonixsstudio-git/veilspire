@@ -463,11 +463,12 @@ export class Minimap {
     const ws = this.worldState;
     const quest = this.quests;
 
-    if (!ws.has('questAccepted')) {
+    if (quest.status('cull') === 'available') {
       return this._professor('Meet Professor Maelis', 'meet-maelis');
     }
 
-    if (quest.state === 'active') {
+    if (quest.status('cull') === 'active') {
+      const [cull] = quest.goals('cull');
       let closest = null;
       let bestDistance = Infinity;
       for (const enemy of this.enemies.enemies) {
@@ -480,24 +481,24 @@ export class Minimap {
       }
       if (closest) {
         return {
-          label: `Cull the wisps · ${quest.kills}/${quest.required}`,
-          key: `cull-${quest.kills}`,
+          label: `Cull the wisps · ${cull.have}/${cull.need}`,
+          key: `cull-${cull.have}`,
           x: closest.position.x,
           z: closest.position.z,
         };
       }
     }
 
-    if (!ws.has('questDone')) {
+    if (!quest.isDone('cull')) {
       return this._professor('Return to Professor Maelis', 'cull-return');
     }
-    if (!ws.has('ringQuest')) {
+    if (quest.status('ring') === 'available') {
       return this._professor('Ask about the old ring', 'ring-offer');
     }
     if (!ws.has('ringAwakened')) {
       return { label: 'Awaken the Sunken Ring', key: 'ring', x: RUINS.x, z: RUINS.z };
     }
-    if (!ws.has('ringReported')) {
+    if (!quest.isDone('ring')) {
       return this._professor('Report the awakened ring', 'ring-return');
     }
     if (!ws.has('bossFelled')) {
@@ -508,7 +509,7 @@ export class Minimap {
         z: BOSS_ARENA.z,
       };
     }
-    if (!ws.has('wardenReported')) {
+    if (!quest.isDone('warden')) {
       return this._professor('Report the Warden’s fall', 'warden-return');
     }
     return null;

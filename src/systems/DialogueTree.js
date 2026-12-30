@@ -70,27 +70,27 @@ export const MAELIS_TREE = {
       {
         label: 'Is there work for me?',
         next: 'cullOffer',
-        when: (c) => !c.worldState.has('questAccepted'),
+        when: (c) => c.quests.status('cull') === 'available',
       },
       {
         label: 'The wisps are thinned, as you asked.',
         next: 'cullDone',
-        when: (c) => c.quests?.state === 'done' && !c.worldState.has('questDone'),
+        when: (c) => c.quests.status('cull') === 'ready',
       },
       {
         label: 'You mentioned older work.',
         next: 'ringOffer',
-        when: (c) => c.worldState.has('questDone') && !c.worldState.has('ringQuest'),
+        when: (c) => c.quests.status('ring') === 'available',
       },
       {
         label: 'The ring stones woke. I was there.',
         next: 'ringDone',
-        when: (c) => c.worldState.has('ringAwakened') && !c.worldState.has('ringReported'),
+        when: (c) => c.worldState.has('ringAwakened') && !c.quests.isDone('ring'),
       },
       {
         label: 'The Warden is dead.',
         next: 'wardenDead',
-        when: (c) => c.worldState.has('bossFelled') && !c.worldState.has('wardenReported'),
+        when: (c) => c.worldState.has('bossFelled') && !c.quests.isDone('warden'),
       },
       { label: 'Nothing. Good day, Professor.', next: null },
     ],
@@ -107,7 +107,7 @@ export const MAELIS_TREE = {
         next: 'cullAccept',
         effect: (c) => {
           c.worldState.set('questAccepted');
-          if (c.quests) c.quests.state = 'active';
+          c.quests.accept('cull');
         },
       },
       { label: 'Find someone else.', next: null },
@@ -124,11 +124,7 @@ export const MAELIS_TREE = {
       'record suggests. Your reserves should run deeper now — take it.',
     onEnter: (c) => {
       c.worldState.set('questDone');
-      if (c.quests) c.quests.state = 'rewarded';
-      c.player.maxMana += 25;
-      c.player.mana = c.player.maxMana;
-      c.inventory.addCrowns(120);
-      c.progression.addXp(150, 'quest');
+      c.quests.finish('cull');
     },
     choices: [{ label: 'Thank you, Professor.', next: null }],
   },
@@ -160,7 +156,7 @@ export const MAELIS_TREE = {
         next: 'ringAcceptCareful',
         effect: (c) => {
           c.worldState.set('ringQuest');
-          c.worldState.ringApproach = 'careful';
+          c.quests.accept('ring');
         },
       },
       {
@@ -168,7 +164,7 @@ export const MAELIS_TREE = {
         next: 'ringAcceptBold',
         effect: (c) => {
           c.worldState.set('ringQuest');
-          c.worldState.ringApproach = 'bold';
+          c.quests.accept('ring');
         },
       },
       { label: 'Not yet. Give me time.', next: null },
@@ -200,7 +196,10 @@ export const MAELIS_TREE = {
     speaker: 'PROFESSOR MAELIS',
     text: 'You opened it. I felt the shift from the tower — every candle in the ' +
       'hall guttered at once. What did you find beneath the disc?',
-    onEnter: (c) => c.worldState.set('ringReported'),
+    onEnter: (c) => {
+      c.worldState.set('ringReported');
+      c.quests.finish('ring');
+    },
     choices: [
       {
         label: 'A lore stone. It is still glowing.',
@@ -217,8 +216,10 @@ export const MAELIS_TREE = {
   ringReward: {
     speaker: 'PROFESSOR MAELIS',
     text: 'Then the records were not all burned. Bring it to me when you can bear ' +
-      'to part with it. Until then — you have earned the academy\'s trust, and its purse.',
+      'to part with it. Until then — you have earned the academy\'s trust, and its purse. ' +
+      'One thing more. The ring had a keeper, and it is awake.',
     onEnter: (c) => {
+      c.quests.accept('warden');
       c.inventory.addCrowns(300);
       c.progression.addXp(220, 'quest');
     },
@@ -227,8 +228,9 @@ export const MAELIS_TREE = {
   ringRewardLie: {
     speaker: 'PROFESSOR MAELIS',
     text: 'Hm. You are a poor liar, but you are our poor liar. Keep whatever you ' +
-      'found. I will settle for knowing the seal held.',
+      'found. But the ring had a keeper, and it is awake. Bring that down and we are even.',
     onEnter: (c) => {
+      c.quests.accept('warden');
       c.inventory.addCrowns(120);
       c.progression.addXp(160, 'quest');
     },
@@ -241,8 +243,7 @@ export const MAELIS_TREE = {
       'I am not certain whether to award you marks or to be afraid of you.',
     onEnter: (c) => {
       c.worldState.set('wardenReported');
-      c.inventory.addCrowns(400);
-      c.progression.addXp(300, 'quest');
+      c.quests.finish('warden');
     },
     choices: [
       { label: 'It attacked first.', next: 'wardenAfter' },

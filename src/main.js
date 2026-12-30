@@ -13,7 +13,9 @@ import { NPCManager } from './world/NPCs.js';
 import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
-import { QuestSystem } from './quests/QuestSystem.js';
+import { QuestLog } from './quests/QuestLog.js';
+import { QUESTS } from './quests/quests.js';
+import { QuestTracker } from './ui/QuestTracker.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
@@ -167,8 +169,10 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
-const quests = new QuestSystem(container, player, npcs, engine.input);
-dialogue.ctx.quests = quests; // the tree drives the objective tracker
+const quests = new QuestLog(QUESTS, { worldState, inventory });
+player.maxMana += quests.manaEarned;
+dialogue.ctx.quests = quests; // conversations accept quests and report them
+const tracker = new QuestTracker(container, quests);
 const minimap = new Minimap(container, {
   player, worldState, quests, npcs, enemies, boss,
   caches, collectibles, cavern: world.cavern,
@@ -184,10 +188,16 @@ window.addEventListener('pagehide', () => autosave.save());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) autosave.save();
 });
-quests.onReward = (xp) => {
+quests.onFinished = ({ reward }) => {
+  if (reward.mana) {
+    player.maxMana += reward.mana;
+    player.mana = player.maxMana;
+  }
+  if (reward.crowns) inventory.addCrowns(reward.crowns);
+  for (const [id, n] of Object.entries(reward.items ?? {})) inventory.add(id, n);
+  if (reward.virtue) karma.praise(reward.virtue, 'quest');
+  if (reward.xp) progression.addXp(reward.xp, 'quest');
   autosave.mark();
-  progression.addXp(xp, 'quest');
-  karma.praise(18, 'quest');
 };
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
 boss.onFinisherReady = () => hud.toast(`The Warden is broken — press ${bindings.name('KeyF')}`);
@@ -210,7 +220,8 @@ world.settlements.onSolved = () => {
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
-  quests.onEnemyKilled();
+  quests.record('kill', enemy?.isBoss ? 'boss' : enemy?.isGolem ? 'golem' : 'wisp',
+    { hour: world.sky.timeOfDay });
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
   karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
   worldState.recordKill();
@@ -476,7 +487,8 @@ engine.addSystem({
     collectibles.update(dt, elapsed);
     caches.update(dt, elapsed);
     plants.update(dt, elapsed);
-    quests.update();
+    quests.update(dt, player);
+    tracker.update();
     minimap.update(dt);
     charPanel.update();
 
