@@ -1,6 +1,8 @@
 // Items, potions and brewing. Reagents drop from the world; potions are
 // brewed from them and drunk with the number keys.
 
+import { readSection, writeSection } from './SaveStore.js';
+
 export const ITEMS = {
   emberCap: { name: 'Ember Cap', glyph: '🍄', kind: 'reagent', desc: 'A mushroom that smoulders faintly.' },
   frostLeaf: { name: 'Frost Leaf', glyph: '🍃', kind: 'reagent', desc: 'Cold to the touch, even in summer.' },
@@ -20,8 +22,6 @@ export const RECIPES = [
   { id: 'healPotion', name: 'Draught of Mending', needs: { emberCap: 2, aetherDust: 1 } },
   { id: 'manaPotion', name: 'Wellspring Tonic', needs: { frostLeaf: 2, aetherDust: 1 } },
 ];
-
-const SAVE_KEY = 'veilspire.satchel.v1';
 
 export class Inventory {
   constructor(player) {
@@ -90,22 +90,16 @@ export class Inventory {
   }
 
   save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
-        crowns: this._crowns, slots: this.slots,
-      }));
-    } catch { /* storage unavailable */ }
+    writeSection('satchel', { crowns: this._crowns, slots: this.slots });
   }
 
   load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-      if (!d) return;
-      if (Number.isFinite(d.crowns)) this._crowns = Math.max(0, d.crowns);
-      // Drop anything this version of the game no longer knows about
-      for (const [id, n] of Object.entries(d.slots ?? {})) {
-        if (ITEMS[id] && Number.isInteger(n) && n > 0) this.slots[id] = n;
-      }
-    } catch { /* corrupt save */ }
+    const d = readSection('satchel');
+    if (!d) return;
+    if (Number.isFinite(d.crowns)) this._crowns = Math.max(0, d.crowns);
+    // Drop anything this version of the game no longer knows about
+    for (const [id, n] of Object.entries(d.slots ?? {})) {
+      if (ITEMS[id] && Number.isInteger(n) && n > 0) this.slots[id] = n;
+    }
   }
 }

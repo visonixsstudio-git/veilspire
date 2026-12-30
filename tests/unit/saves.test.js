@@ -2,6 +2,9 @@ import '../setup-localstorage.js';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Inventory } from '../../src/systems/Inventory.js';
+import { Karma } from '../../src/systems/Karma.js';
+import { Progression } from '../../src/systems/Progression.js';
+import { readSection, writeSection } from '../../src/systems/SaveStore.js';
 import { WorldState } from '../../src/systems/WorldState.js';
 
 function fakePlayer() {
@@ -47,5 +50,54 @@ describe('Saved progress', () => {
     assert.equal(second.has('bossFelled'), true);
     assert.equal(second.flags.ringHonest, false);
     assert.equal(second.wispsSlain, 1);
+  });
+});
+
+describe('Save document', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('carries over progress from the old separate keys', () => {
+    localStorage.setItem('veilspire.progress.v1', JSON.stringify({
+      level: 7, xp: 12, points: 2, ranks: { atk1: 3 },
+    }));
+    localStorage.setItem('veilspire.karma.v1', JSON.stringify({ virtue: 30 }));
+    localStorage.setItem('veilspire.caches.v1', JSON.stringify(['northridge']));
+
+    const progression = new Progression(fakePlayer());
+    assert.equal(progression.level, 7);
+    assert.equal(progression.rank('atk1'), 3);
+    assert.equal(new Karma().virtue, 30);
+    assert.deepEqual(readSection('caches'), ['northridge']);
+    assert.equal(localStorage.getItem('veilspire.progress.v1'), null);
+  });
+
+  it('skips an old key it cannot read and keeps the rest', () => {
+    localStorage.setItem('veilspire.gear.v1', '{oops');
+    localStorage.setItem('veilspire.karma.v1', JSON.stringify({ virtue: 8 }));
+    assert.equal(readSection('gear'), null);
+    assert.equal(readSection('karma').virtue, 8);
+  });
+
+  it('keeps sections apart', () => {
+    writeSection('one', { a: 1 });
+    writeSection('two', { b: 2 });
+    assert.deepEqual(readSection('one'), { a: 1 });
+    assert.equal(readSection('three'), null);
+  });
+
+  it('starts fresh from a broken save but keeps a copy', () => {
+    localStorage.setItem('veilspire.save.1', 'not json');
+    assert.equal(new Progression(fakePlayer()).level, 1);
+    assert.equal(localStorage.getItem('veilspire.save.1.broken'), 'not json');
+  });
+
+  it('plays on when storage refuses to write', () => {
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('full'); };
+    try {
+      assert.equal(writeSection('one', 1), false);
+    } finally {
+      localStorage.setItem = real;
+    }
   });
 });

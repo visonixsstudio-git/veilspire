@@ -1,7 +1,8 @@
 // First quest loop: talk to Professor Maelis at the gate (F to interact),
 // accept "Cull the Corruption" (slay 5 wisp-fiends), track progress, reward.
 
-const SAVE_KEY = 'veilspire.quest.v1';
+import { readSection, writeSection } from '../systems/SaveStore.js';
+
 const REWARD_MANA = 25;
 
 export class QuestSystem {
@@ -64,20 +65,16 @@ export class QuestSystem {
   }
 
   save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ state: this._state, kills: this.kills }));
-    } catch { /* storage unavailable */ }
+    writeSection('quest', { state: this._state, kills: this.kills });
   }
 
   load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-      if (!d) return;
-      this._state = d.state ?? 'none';
-      this.kills = d.kills ?? 0;
-      // The reward is part of the player, who starts each session from scratch
-      if (this._state === 'rewarded') this.player.maxMana += REWARD_MANA;
-    } catch { /* corrupt save */ }
+    const d = readSection('quest');
+    if (!d) return;
+    this._state = d.state ?? 'none';
+    this.kills = d.kills ?? 0;
+    // The reward is part of the player, who starts each session from scratch
+    if (this._state === 'rewarded') this.player.maxMana += REWARD_MANA;
   }
 
   onEnemyKilled() {

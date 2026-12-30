@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeRng } from '../util/noise.js';
+import { readSection, writeSection } from '../systems/SaveStore.js';
 
 // Aether shards: glowing crystals hidden across the valley. Approaching one
 // collects it (burst + light flash + mana), driving exploration.
@@ -13,8 +14,6 @@ const SHARD_SPOTS = [
   // Two rewarding flight: high on the mountain ring
   [330, 120, 1.4], [-320, -140, 1.4],
 ];
-
-const SAVE_KEY = 'veilspire.shards.v1';
 
 export class Collectibles {
   constructor(scene, world, player, spells, audio) {
@@ -102,19 +101,13 @@ export class Collectibles {
   }
 
   _save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
-        found: [...this.found], mana: this.manaGained,
-      }));
-    } catch { /* storage unavailable */ }
+    writeSection('shards', { found: [...this.found], mana: this.manaGained });
   }
 
   _load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-      if (!d) return;
-      this.found = new Set((d.found ?? []).filter((i) => i >= 0 && i < SHARD_SPOTS.length));
-      this.manaGained = d.mana ?? 0;
-    } catch { /* corrupt save */ }
+    const d = readSection('shards');
+    if (!d) return;
+    this.found = new Set((d.found ?? []).filter((i) => i >= 0 && i < SHARD_SPOTS.length));
+    this.manaGained = d.mana ?? 0;
   }
 }

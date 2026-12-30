@@ -10,7 +10,8 @@
 // it: from then on the students and villagers draw on sight until the player
 // is defeated and returns to the academy gate.
 
-const KEY = 'veilspire.karma.v1';
+import { readSection, writeSection, clearSection } from './SaveStore.js';
+
 const OUTLAW_AT = 60;
 
 // Ordered worst-last; `tier` returns the first one infamy falls under.
@@ -109,23 +110,19 @@ export class Karma {
     // Throttled: _settle runs every frame while atoning
     this._saveTimer = (this._saveTimer ?? 0) + 1;
     if (!force && this._saveTimer % 60 && !this.outlawed) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify({
-        infamy: this.infamy, virtue: this.virtue,
-        peakInfamy: this.peakInfamy, outlawed: this.outlawed,
-      }));
-    } catch { /* private browsing — the gauges just won't persist */ }
+    writeSection('karma', {
+      infamy: this.infamy, virtue: this.virtue,
+      peakInfamy: this.peakInfamy, outlawed: this.outlawed,
+    });
   }
 
   _load() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (!raw) return;
-      this.infamy = raw.infamy ?? 0;
-      this.virtue = raw.virtue ?? 0;
-      this.peakInfamy = raw.peakInfamy ?? this.infamy;
-      this.outlawed = !!raw.outlawed;
-    } catch { /* corrupt save — start clean */ }
+    const raw = readSection('karma');
+    if (!raw) return;
+    this.infamy = raw.infamy ?? 0;
+    this.virtue = raw.virtue ?? 0;
+    this.peakInfamy = raw.peakInfamy ?? this.infamy;
+    this.outlawed = !!raw.outlawed;
   }
 
   // Death clears only the bad-deed track. Virtue is earned progression and
@@ -147,7 +144,7 @@ export class Karma {
     this.peakInfamy = 0;
     this.outlawed = false;
     this._tier = this.tier.name;
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    clearSection('karma');
     this.onChange?.(this);
   }
 }

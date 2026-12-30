@@ -1,7 +1,7 @@
 // What the valley remembers about the player. NPC dialogue reads these flags,
 // so the world comments on what you have actually done.
 
-const SAVE_KEY = 'veilspire.world.v1';
+import { readSection, writeSection } from './SaveStore.js';
 
 export class WorldState {
   constructor() {
@@ -28,20 +28,14 @@ export class WorldState {
   }
 
   save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
-        flags: this.flags, wispsSlain: this.wispsSlain,
-      }));
-    } catch { /* storage unavailable */ }
+    writeSection('world', { flags: this.flags, wispsSlain: this.wispsSlain });
   }
 
   load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-      if (!d) return;
-      Object.assign(this.flags, d.flags ?? {});
-      this.wispsSlain = d.wispsSlain ?? 0;
-    } catch { /* corrupt save */ }
+    const d = readSection('world');
+    if (!d) return;
+    Object.assign(this.flags, d.flags ?? {});
+    this.wispsSlain = d.wispsSlain ?? 0;
   }
 
   has(flag) { return !!this.flags[flag]; }

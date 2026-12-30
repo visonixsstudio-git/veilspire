@@ -150,8 +150,8 @@ try {
         game.player.swimming = true;
         game.player.takeDamage(1);
         const savedKarma = JSON.parse(
-          localStorage.getItem('veilspire.karma.v1') || 'null',
-        );
+          localStorage.getItem('veilspire.save.1') || 'null',
+        )?.sections.karma;
         const atStart = Math.abs(game.player.position.x - game.player.startPosition.x) < 0.001
           && Math.abs(game.player.position.y - game.player.startPosition.y) < 0.001
           && Math.abs(game.player.position.z - game.player.startPosition.z) < 0.001;

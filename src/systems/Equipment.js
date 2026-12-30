@@ -1,6 +1,8 @@
 // Wands, amulets and robes. Wands and amulets feed the same mods pipeline the
 // talent tree uses; robes are cosmetic but genuinely restyle the character.
 
+import { readSection, writeSection } from './SaveStore.js';
+
 export const GEAR = {
   // --- wands: spell damage ---
   wandAsh: { slot: 'wand', name: 'Ashwood Wand', price: 0, desc: 'Academy issue.', boltDamage: 1.0 },
@@ -50,8 +52,6 @@ export const GEAR = {
     desc: 'Bramble-dyed, still smells of the deep wood.', robe: 0x2a2118, trim: 0x9a7a3a,
   },
 };
-
-const SAVE_KEY = 'veilspire.gear.v1';
 
 export class Equipment {
   constructor(player) {
@@ -115,19 +115,13 @@ export class Equipment {
   }
 
   save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
-        owned: [...this.owned], equipped: this.equipped,
-      }));
-    } catch { /* storage unavailable */ }
+    writeSection('gear', { owned: [...this.owned], equipped: this.equipped });
   }
 
   load() {
-    try {
-      const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-      if (!d) return;
-      this.owned = new Set(d.owned ?? [...this.owned]);
-      Object.assign(this.equipped, d.equipped ?? {});
-    } catch { /* corrupt save */ }
+    const d = readSection('gear');
+    if (!d) return;
+    this.owned = new Set(d.owned ?? [...this.owned]);
+    Object.assign(this.equipped, d.equipped ?? {});
   }
 }
