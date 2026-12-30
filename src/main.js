@@ -17,6 +17,7 @@ import { QuestLog } from './quests/QuestLog.js';
 import { QUESTS } from './quests/quests.js';
 import { QuestTracker } from './ui/QuestTracker.js';
 import { JournalPanel } from './ui/JournalPanel.js';
+import { villagerTree } from './quests/villagerTalk.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
@@ -515,8 +516,10 @@ engine.addSystem({
       ? null : npcs.availableProfessor(player.position);
     const merchant = (nearChest || body || cache || plant)
       ? null : npcs.nearestMerchant(player.position);
+    const villager = (nearChest || body || cache || plant || professor || merchant)
+      ? null : npcs.nearestVillager(player.position);
     // Talking to a student takes priority only when nothing else is in reach
-    const speaker = (nearChest || body || cache || plant || merchant)
+    const speaker = (nearChest || body || cache || plant || merchant || villager)
       ? null : npcs.nearestSpeaker(player.position);
     const offer = shop.open ? null
       : nearChest ? 'open the warded chest'
@@ -525,6 +528,7 @@ engine.addSystem({
       : plant ? 'harvest plant'
       : professor ? 'speak with Professor Maelis'
       : merchant ? 'trade with Bramwell'
+      : villager ? `speak with ${villager.fullName}`
       : speaker ? 'speak' : null;
     hud.setPrompt(offer && `${bindings.name('KeyF')} — ${offer}`);
     if (shop.open) {
@@ -539,6 +543,8 @@ engine.addSystem({
       dialogue.start(MAELIS_TREE);
     } else if (merchant && engine.input.wasPressed('KeyF')) {
       shop.toggle(true);
+    } else if (villager && engine.input.wasPressed('KeyF')) {
+      dialogue.start(villagerTree(villager.villager, { worldState }));
     } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
     }

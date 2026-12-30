@@ -65,7 +65,7 @@ export class JournalPanel {
         #journal .page .goal { font-size: 14.5px; line-height: 1.9; }
         #journal .page .goal.met { color: #8fb89a; }
         #journal .page .reward { margin: 14px 0; font-size: 13px; color: #ffd27a; }
-        #journal .page .follow { padding: 10px 18px; }
+        #journal .page .follow { margin-top: 12px; padding: 10px 18px; }
         #journal .page .follow:disabled { opacity: 0.6; cursor: default; }
         #journal .none { font-size: 14px; line-height: 1.7; color: #93a8c4; }
         #journal .foot { display: flex; align-items: center; justify-content: space-between;

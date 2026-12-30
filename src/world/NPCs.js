@@ -3,6 +3,7 @@ import { WizardModel } from '../player/WizardModel.js';
 import { makeRng } from '../util/noise.js';
 import { pickGreeting, pickConversation } from '../systems/Dialogue.js';
 import { OPTIMIZED } from '../util/perfFlags.js';
+import { VILLAGERS } from './villagers.js';
 
 // Students follow a daily schedule: lessons in the great hall in the morning,
 // courtyard at midday, meadow walks in the afternoon, keep (dorms) at night.
@@ -39,10 +40,12 @@ function zoneForHour(h) {
 }
 
 export class NPC {
-  constructor(scene, world, rng, isProfessor = false) {
+  constructor(scene, world, rng, isProfessor = false, look = null) {
     this.world = world;
     this.isProfessor = isProfessor;
-    const palette = isProfessor
+    // Keeps to one spot instead of following the students' day
+    this.holdsPost = isProfessor || !!look;
+    const palette = look ? { ...look } : isProfessor
       ? { robe: 0x1c1c24, trim: 0xc9a24a, hair: 0x9a9a9a, skin: SKIN_COLORS[1] }
       : {
           robe: ROBE_COLORS[Math.floor(rng() * ROBE_COLORS.length)],
@@ -86,6 +89,7 @@ export class NPC {
   }
 
   get displayName() {
+    if (this.villager) return this.villager.fullName.toUpperCase();
     return this.isMerchant ? 'BRAMWELL'
       : this.isProfessor ? 'PROFESSOR MAELIS' : 'APPRENTICE';
   }
@@ -342,8 +346,7 @@ export class NPC {
       this.zone = null;
     }
 
-    if (this.isProfessor) {
-      // The professor holds post near the gate, idly turning
+    if (this.holdsPost) {
       this.model.root.position.copy(this.position);
       this.model.root.rotation.y = this.facing;
       this.model.animate(dt, { mode: 'idle', speed01: 0 });
@@ -455,6 +458,17 @@ export class NPCManager {
     this.professor.placeAt(ZONES.gate.x + 3, ZONES.gate.z + 4);
     this.professor.facing = Math.PI; // faces the approach
     this.npcs.push(this.professor);
+
+    for (const villager of VILLAGERS) {
+      const npc = new NPC(scene, world, rng, false, villager.look);
+      npc.villager = villager;
+      npc.id = villager.id;
+      npc.fullName = villager.fullName;
+      npc.essential = true;
+      npc.placeAt(villager.x, villager.z);
+      npc.facing = villager.facing;
+      this.npcs.push(npc);
+    }
   }
 
   // Someone with a name of their own, wherever they are
@@ -499,7 +513,7 @@ export class NPCManager {
 
     let speaker = null, bestD = 7;
     for (const n of this.npcs) {
-      if (n.isProfessor || n.bubble || n.chatCooldown > 0) continue;
+      if (n.holdsPost || n.bubble || n.chatCooldown > 0) continue;
       if (n.mood !== 'calm' || n.dead) continue; // nobody chats mid-fight
       const d = n.position.distanceTo(playerPos);
       if (d < bestD) { bestD = d; speaker = n; }
@@ -545,10 +559,15 @@ export class NPCManager {
     return p.position.distanceTo(playerPos) < range ? p : null;
   }
 
+  nearestVillager(playerPos, range = 4) {
+    return this.npcs.find((n) => n.villager && !n.dead && n.mood === 'calm'
+      && n.position.distanceTo(playerPos) < range) ?? null;
+  }
+
   nearestSpeaker(playerPos, range = 4.5) {
     let best = null, bestD = range;
     for (const n of this.npcs) {
-      if (n.isProfessor || n.dead || n.mood !== 'calm') continue;
+      if (n.holdsPost || n.dead || n.mood !== 'calm') continue;
       const d = n.position.distanceTo(playerPos);
       if (d < bestD) { bestD = d; best = n; }
     }
