@@ -59,6 +59,7 @@ export class Equipment {
     this.owned = new Set(['wandAsh', 'amuletNone', 'robeNavy']);
     this.equipped = { wand: 'wandAsh', amulet: 'amuletNone', robe: 'robeNavy' };
     this.onRobeChange = null;
+    this.onEquip = null;
     this.onFound = null;
     this.load();
   }
@@ -96,6 +97,7 @@ export class Equipment {
     if (!g || !this.owns(id)) return false;
     this.equipped[g.slot] = id;
     if (g.slot === 'robe') this.onRobeChange?.(g);
+    this.onEquip?.(g);
     this.save();
     return true;
   }

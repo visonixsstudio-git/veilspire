@@ -154,10 +154,11 @@ progression.apply(); // fold gear into the mods now that it exists
 const shop = new ShopPanel(container, inventory, equipment, player);
 // Robes restyle the character for real
 equipment.onRobeChange = (g) => player.model.setPalette({ robe: g.robe, trim: g.trim });
+equipment.onEquip = () => progression.apply(); // and what it does counts from now on
 // Every new piece is a collection milestone worth calling out
 equipment.onFound = (g) => {
   const c = equipment.collection;
-  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press ${bindings.name('KeyI')} to equip`);
+  hud.banner(g.name.toUpperCase(), `Gear ${c.owned}/${c.total} — press ${bindings.name('KeyI')} to wear it`);
 };
 equipment.onRobeChange(GEAR[equipment.equipped.robe]); // wear the saved robe
 
