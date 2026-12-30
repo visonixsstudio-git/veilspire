@@ -34,6 +34,7 @@ export class HUD {
         #vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0;
           background: radial-gradient(ellipse at center, transparent 55%, rgba(180,20,20,0.55) 100%);
           transition: opacity 0.08s ease-in; }
+        .slot.cooling { opacity: 0.35; }
         #flightbadge { position: absolute; left: 50%; top: 64px; transform: translateX(-50%);
           color: #cfe4ff; font-size: 13px; letter-spacing: 4px; opacity: 0; transition: opacity 0.3s;
           text-shadow: 0 0 12px rgba(120,190,255,0.9); }
@@ -47,6 +48,8 @@ export class HUD {
       <div id="spells">
         <div class="slot" id="slot-bolt"><div class="glyph">✦</div><div class="key">LMB / Z</div></div>
         <div class="slot" id="slot-ward"><div class="glyph">◈</div><div class="key">RMB / X</div></div>
+        <div class="slot" id="slot-push"><div class="glyph">≋</div><div class="key">E</div></div>
+        <div class="slot" id="slot-ember"><div class="glyph">❋</div><div class="key">R</div></div>
       </div>
       <div id="vignette"></div>
       <div id="clock">17:12</div>
@@ -57,6 +60,8 @@ export class HUD {
     this.mpFill = el.querySelector('#mp .fill');
     this.clock = el.querySelector('#clock');
     this.vignette = el.querySelector('#vignette');
+    this.slotPush = el.querySelector('#slot-push');
+    this.slotEmber = el.querySelector('#slot-ember');
     this.flightBadge = el.querySelector('#flightbadge');
 
     this.player.onDamaged = () => { this._vignetteTimer = 0.5; };
@@ -78,5 +83,11 @@ export class HUD {
     }
 
     this.flightBadge.style.opacity = this.player.flying ? '0.9' : '0';
+
+    if (this.spells) {
+      this.slotPush.classList.toggle('cooling', this.spells.pushCooldown > 0);
+      this.slotEmber.classList.toggle('cooling', this.spells.emberCooldown > 0);
+
+    }
   }
 }

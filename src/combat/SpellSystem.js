@@ -20,6 +20,8 @@ export class SpellSystem {
 
     this.bolts = [];
     this.cooldown = 0;
+    this.pushCooldown = 0;
+    this.emberCooldown = 0;
     this.decals = [];
 
     // Shared assets
@@ -77,6 +79,16 @@ export class SpellSystem {
     this.decalTex = new THREE.CanvasTexture(cv);
     this.decalGeo = new THREE.CircleGeometry(1, 20);
 
+    // Force Push ring visual
+    this.pushRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.12, 8, 32),
+      new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0, depthWrite: false })
+    );
+    this.pushRing.material.toneMapped = false;
+    this.pushRing.visible = false;
+    scene.add(this.pushRing);
+    this.pushRingT = 1; // 0..1 animating
+
     this._wardFlash = 0;
   }
 
@@ -103,6 +115,69 @@ export class SpellSystem {
       const old = this.decals.shift();
       this.scene.remove(old.mesh);
       old.mesh.material.dispose();
+    }
+  }
+
+  castForcePush() {
+    if (this.pushCooldown > 0) return;
+    if (!this.player.spendMana(15)) return;
+    this.pushCooldown = 2.5;
+    this.player.model.triggerCast();
+    this.onShake?.(0.18);
+    this.audio?.castWhoosh(0.8);
+
+    const fwd = this._tmp.set(Math.sin(this.player.facing), 0, Math.cos(this.player.facing));
+    const origin = this.player.position.clone();
+    origin.y += 1.1;
+    // Cone check: enemies within 11m and ~50 degrees of facing
+    if (this.enemies) {
+      for (const e of this._hits(origin, 11)) {
+        const to = e.position.clone().sub(origin);
+        const d = to.length();
+        to.normalize();
+        if (to.dot(fwd) > 0.6) {
+          const force = Math.max(14, 40 * (1 - d / 14));
+          e.takeHit(10, to, force);
+        }
+      }
+    }
+    // Ring visual expands from player along facing
+    this.world.classroom?.hitDummies(origin.clone().addScaledVector(fwd, 3), 4, false);
+    this.pushRing.visible = true;
+    this.pushRingT = 0;
+    this.pushRing.position.copy(origin).addScaledVector(fwd, 1.2);
+    this.pushRing.lookAt(origin.clone().addScaledVector(fwd, 10));
+    this.spawnBurst(origin.clone().addScaledVector(fwd, 1.5), 20, 6, 0xbfe4ff);
+  }
+
+  castEmberBurst() {
+    if (this.emberCooldown > 0) return;
+    if (!this.player.spendMana(30)) return;
+    this.emberCooldown = 8;
+    this.player.model.triggerCast();
+    this.onShake?.(0.3);
+    this.audio?.impact(1.3);
+    this.audio?.castWhoosh(0.6);
+
+    const origin = this.player.position.clone();
+    origin.y += 0.4;
+    // Fire magic lights the ruin braziers and scorches practice dummies
+    this.world.settlements?.igniteAt(origin, 6.5);
+    this.world.classroom?.hitDummies(origin, 8 * (this.player.mods?.emberRadius ?? 1), true);
+    // Fire ring: heavy particle burst + scorch + burn DoT
+    this.spawnBurst(origin, 70, 9, 0xff8a3c, 0.9);
+    this.addScorch(origin, 4.2);
+    const flare = new THREE.PointLight(0xff7a2c, 40, 20, 2);
+    flare.position.copy(origin).setY(origin.y + 1.5);
+    this.scene.add(flare);
+    setTimeout(() => { this.scene.remove(flare); flare.dispose(); }, 250);
+    const emberR = 8 * (this.player.mods?.emberRadius ?? 1);
+    if (this.enemies) {
+      for (const e of this._hits(origin, emberR)) {
+        const dir = e.position.clone().sub(origin).normalize();
+        e.takeHit(35, dir, 10);
+        e.applyBurn(3.5);
+      }
     }
   }
 
@@ -173,16 +248,32 @@ export class SpellSystem {
 
   update(dt) {
     this.cooldown -= dt;
+    this.pushCooldown -= dt;
+    this.emberCooldown -= dt;
     // Arc Bolt: hold LMB (needs pointer lock) or Z.
     const attackHeld = (this.input.isMouseDown(0) && this.input.pointerLocked)
       || this.input.isDown('KeyZ');
     if (attackHeld) this.castBolt();
+    if (this.input.wasPressed('KeyE')) this.castForcePush();
+    if (this.input.wasPressed('KeyR')) this.castEmberBurst();
     this.updateWard(dt);
 
     // Ward flash on block
     if (this._wardFlash > 0) {
       this._wardFlash -= dt;
       this.ward.material.opacity = Math.max(this.ward.material.opacity, 0.5 * (this._wardFlash / 0.25));
+    }
+
+    // Push ring animation
+    if (this.pushRing.visible) {
+      this.pushRingT += dt * 3.2;
+      const t = this.pushRingT;
+      if (t >= 1) {
+        this.pushRing.visible = false;
+      } else {
+        this.pushRing.scale.setScalar(1 + t * 7);
+        this.pushRing.material.opacity = 0.7 * (1 - t);
+      }
     }
 
     // Decal aging
