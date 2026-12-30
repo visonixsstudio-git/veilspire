@@ -1,20 +1,39 @@
-import * as THREE from 'three';
+import { Engine } from './core/Engine.js';
+import { World } from './world/World.js';
+import { Weather } from './world/Weather.js';
 
 const container = document.getElementById('app');
+const engine = new Engine(container);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-container.appendChild(renderer.domElement);
+const world = new World(engine.scene);
+const weather = new Weather(engine.scene, engine.camera);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05070d);
-const camera = new THREE.PerspectiveCamera(
-  55, window.innerWidth / window.innerHeight, 0.1, 1000);
+// Fixed view of the approach until there is a player to follow
+engine.camera.position.set(6, 22, -40);
+engine.camera.lookAt(0, 24, -120);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+// Refresh IBL environment as the sky changes (every ~6s real time)
+let envTimer = 0;
+world.sky.update(0, 0); // prime sky colors before first env bake
+world.sky.refreshEnvironment(engine.renderer);
+
+engine.addSystem({
+  update(dt, elapsed) {
+    weather.indoors = world.castle.isInsideHall(engine.camera.position);
+    weather.update(dt, elapsed);
+    world.update(dt, elapsed, weather, engine.camera.position);
+    world.sky.setFocus(engine.camera.position);
+    envTimer += dt;
+    if (envTimer > 6) {
+      envTimer = 0;
+      world.sky.refreshEnvironment(engine.renderer);
+    }
+    // Cinematic grade follows the hour and the sky
+    const elev = world.sky.sunElevation ?? 0.5;
+    const dayness = Math.max(0, Math.min(1, (elev + 0.05) * 4));
+    const duskness = Math.max(0, 1 - Math.abs(elev) / 0.28) * (elev > -0.12 ? 1 : 0);
+    engine.grading.applyMood(dayness, duskness, weather.cur.dim, weather.snowCover);
+  },
 });
 
-renderer.setAnimationLoop(() => renderer.render(scene, camera));
+engine.start();
