@@ -14,6 +14,7 @@ export const ACTIONS = [
   { code: 'KeyF', label: 'Interact' },
   { code: 'Tab', label: 'Lock on' },
   { code: 'KeyI', label: 'Character' },
+  { code: 'KeyJ', label: 'Journal' },
   { code: 'KeyP', label: 'Pause' },
   { code: 'KeyZ', label: 'Arc Bolt / fly down' },
   { code: 'KeyX', label: 'Ward' },

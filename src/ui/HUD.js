@@ -204,7 +204,8 @@ export class HUD {
         · <span data-key="KeyE">E</span> push · <span data-key="KeyR">R</span> ember
         · <span data-key="KeyC">C</span> frost · <span data-key="KeyV">V</span> levitate<br/>
         <span data-key="Tab">Tab</span> lock-on · <span data-key="KeyF">F</span> interact
-        · <span data-key="KeyI">I</span> character · <span data-key="KeyP">P</span> pause
+        · <span data-key="KeyI">I</span> character · <span data-key="KeyJ">J</span> journal
+        · <span data-key="KeyP">P</span> pause
         · 1/2 potions · <b data-key="KeyT">T</b> Veilbreak<br/>
         <b data-key="KeyB">B</b> Oathlight (kept clean) · <b data-key="KeyN">N</b> Bloodtithe (earned in blood)<br/>
         Ward at the last instant to <b>parry</b> and reflect · mouse look (camera auto-follows)</div>
@@ -244,6 +245,8 @@ export class HUD {
     this.bannerEl = el.querySelector('#banner');
     this.bannerTitle = el.querySelector('#banner .btitle');
     this.bannerSub = el.querySelector('#banner .bsub');
+    this._banners = [];
+    this._bannerTimer = 0;
     this.xpFloat = el.querySelector('#xpfloat');
     this.toastEl = el.querySelector('#toast');
     this.promptEl = el.querySelector('#prompt');
@@ -309,12 +312,25 @@ export class HUD {
     this.helpBtn.classList.toggle('on', this._helpOpen);
   }
 
+  // One at a time: finishing a quest often brings a new level with it, and
+  // neither should wipe the other off the screen
   banner(title, sub = '') {
+    this._banners.push([title, sub]);
+    if (this._banners.length > 4) this._banners.shift();
+    if (!this._bannerTimer) this._nextBanner();
+  }
+
+  _nextBanner() {
+    this._bannerTimer = 0;
+    if (!this._banners.length) return;
+    const [title, sub] = this._banners.shift();
     this.bannerTitle.textContent = title;
     this.bannerSub.textContent = sub;
     this.bannerEl.style.opacity = '1';
-    clearTimeout(this._bannerTimer);
-    this._bannerTimer = setTimeout(() => { this.bannerEl.style.opacity = '0'; }, 2600);
+    this._bannerTimer = setTimeout(() => {
+      this.bannerEl.style.opacity = '0';
+      this._bannerTimer = setTimeout(() => this._nextBanner(), 550);
+    }, 2600);
   }
 
   showSaved() {

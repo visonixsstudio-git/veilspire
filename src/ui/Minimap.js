@@ -2,6 +2,7 @@ import { CASTLE_PLATEAU, LAKE } from '../world/Terrain.js';
 import { RUINS, VILLAGE } from '../world/Settlements.js';
 import { CAVERN } from '../world/Cavern.js';
 import { BOSS_ARENA } from '../combat/Boss.js';
+import { whereNext } from '../quests/whereNext.js';
 
 // North-up overview of the part of the valley used by the main story.
 // The terrain continues beyond these bounds, so positions outside the story
@@ -36,20 +37,18 @@ export function playerMarkerRotation(facing) {
 
 export class Minimap {
   constructor(container, {
-    player, worldState, quests, npcs, enemies, boss, caches, collectibles, cavern,
+    player, quests, npcs, enemies, caches, collectibles, plants, cavern,
   }) {
     this.player = player;
-    this.worldState = worldState;
     this.quests = quests;
     this.npcs = npcs;
     this.enemies = enemies;
-    this.boss = boss;
     this.caches = caches;
     this.collectibles = collectibles;
+    this.plants = plants;
     this.cavern = cavern;
     this._objectiveTimer = 0;
     this._worldMarkerTimer = 0;
-    this._objectiveKey = '';
     this._worldMarkers = new Map();
 
     const el = document.createElement('section');
@@ -217,6 +216,12 @@ export class Minimap {
           0%, 100% { box-shadow: 0 0 0 3px rgba(210, 173, 99, 0.12), 0 0 10px rgba(240, 202, 120, 0.58); }
           50% { box-shadow: 0 0 0 7px rgba(210, 173, 99, 0.03), 0 0 18px rgba(240, 202, 120, 0.94); }
         }
+        #minimap.on-side-quest .objective-marker {
+          border-color: #bca4ff;
+          background: rgba(38, 24, 70, 0.78);
+        }
+        #minimap.on-side-quest .objective-marker::after { background: #e6dcff; }
+        #minimap.on-side-quest .objective-kicker { color: #bca4ff; }
         #minimap .map-foot {
           margin-top: 7px;
           padding: 7px 10px 8px;
@@ -355,32 +360,46 @@ export class Minimap {
     if (this._objectiveTimer > 0) return;
     this._objectiveTimer = 0.12;
 
-    const objective = this._mainObjective();
+    const objective = whereNext(this.quests, this.npcs, this, this.player.position);
     if (!objective) {
       this.objectiveMarker.style.display = 'none';
       this.el.classList.add('complete');
+      this.el.classList.remove('on-side-quest');
       this.objectiveKicker.textContent = 'MAIN STORY';
       this.objectiveName.textContent = 'Complete';
-      this._objectiveKey = 'complete';
       return;
     }
 
     this.el.classList.remove('complete');
-    this.objectiveKicker.textContent = 'MAIN OBJECTIVE';
-    this.objectiveMarker.style.display = 'block';
-    setMapPosition(this.objectiveMarker, objective.x, objective.z);
-    this.objectiveName.textContent = objective.label;
-    this.objectiveDistance.textContent =
-      `${Math.round(Math.hypot(objective.x - x, objective.z - z))} m`;
-    this.objectiveMarker.title = objective.label;
-    this._objectiveKey = objective.key;
+    const { kind, label, at } = objective;
+    this.el.classList.toggle('on-side-quest', kind === 'side');
+    this.objectiveKicker.textContent = kind === 'side' ? 'SIDE QUEST' : 'MAIN OBJECTIVE';
+    this.objectiveName.textContent = label;
+    // Some goals have no one place to go: every wisp may be gone for now
+    this.objectiveMarker.style.display = at ? 'block' : 'none';
+    this.objectiveDistance.textContent = at
+      ? `${Math.round(Math.hypot(at.x - x, at.z - z))} m` : '';
+    if (at) setMapPosition(this.objectiveMarker, at.x, at.z);
+    this.objectiveMarker.title = label;
   }
 
   _syncWorldMarkers() {
-    const markers = [
-      { key: 'side-mirefall', kind: 'side', label: 'Side event · Mirefall', ...VILLAGE },
-      { key: 'side-cavern', kind: 'side', label: 'Side event · Crystal Cavern', ...CAVERN },
-    ];
+    const markers = [];
+
+    // People with side quests to give, or waiting to hear about one
+    for (const quest of this.quests.quests) {
+      if (quest.kind !== 'side') continue;
+      const status = this.quests.status(quest.id);
+      const giver = this.npcs.person(quest.giver);
+      if (!giver || (status !== 'available' && status !== 'ready')) continue;
+      markers.push({
+        key: `side-${quest.giver}`,
+        kind: 'side',
+        label: `${giver.fullName} · ${status === 'ready' ? quest.returnText : 'has work for you'}`,
+        x: giver.position.x,
+        z: giver.position.z,
+      });
+    }
 
     for (const cache of this.caches?.caches ?? []) {
       markers.push({
@@ -451,66 +470,5 @@ export class Minimap {
       marker.remove();
       this._worldMarkers.delete(key);
     }
-  }
-
-  _professor(label, key) {
-    const p = this.npcs.professor;
-    if (!p || p.dead) return null;
-    return { label, key, x: p.position.x, z: p.position.z };
-  }
-
-  _mainObjective() {
-    const ws = this.worldState;
-    const quest = this.quests;
-
-    if (!ws.has('questAccepted')) {
-      return this._professor('Meet Professor Maelis', 'meet-maelis');
-    }
-
-    if (quest.state === 'active') {
-      let closest = null;
-      let bestDistance = Infinity;
-      for (const enemy of this.enemies.enemies) {
-        if (enemy.dead || enemy.removed || enemy.isGolem || enemy.isBoss) continue;
-        const distance = enemy.position.distanceToSquared(this.player.position);
-        if (distance < bestDistance) {
-          closest = enemy;
-          bestDistance = distance;
-        }
-      }
-      if (closest) {
-        return {
-          label: `Cull the wisps · ${quest.kills}/${quest.required}`,
-          key: `cull-${quest.kills}`,
-          x: closest.position.x,
-          z: closest.position.z,
-        };
-      }
-    }
-
-    if (!ws.has('questDone')) {
-      return this._professor('Return to Professor Maelis', 'cull-return');
-    }
-    if (!ws.has('ringQuest')) {
-      return this._professor('Ask about the old ring', 'ring-offer');
-    }
-    if (!ws.has('ringAwakened')) {
-      return { label: 'Awaken the Sunken Ring', key: 'ring', x: RUINS.x, z: RUINS.z };
-    }
-    if (!ws.has('ringReported')) {
-      return this._professor('Report the awakened ring', 'ring-return');
-    }
-    if (!ws.has('bossFelled')) {
-      return {
-        label: 'Face the Hollow Warden',
-        key: 'warden',
-        x: BOSS_ARENA.x,
-        z: BOSS_ARENA.z,
-      };
-    }
-    if (!ws.has('wardenReported')) {
-      return this._professor('Report the Warden’s fall', 'warden-return');
-    }
-    return null;
   }
 }

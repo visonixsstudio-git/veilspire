@@ -3,6 +3,7 @@ import { WizardModel } from '../player/WizardModel.js';
 import { makeRng } from '../util/noise.js';
 import { pickGreeting, pickConversation } from '../systems/Dialogue.js';
 import { OPTIMIZED } from '../util/perfFlags.js';
+import { MERCHANT, VILLAGERS } from './villagers.js';
 
 // Students follow a daily schedule: lessons in the great hall in the morning,
 // courtyard at midday, meadow walks in the afternoon, keep (dorms) at night.
@@ -39,10 +40,12 @@ function zoneForHour(h) {
 }
 
 export class NPC {
-  constructor(scene, world, rng, isProfessor = false) {
+  constructor(scene, world, rng, isProfessor = false, look = null) {
     this.world = world;
     this.isProfessor = isProfessor;
-    const palette = isProfessor
+    // Keeps to one spot instead of following the students' day
+    this.holdsPost = isProfessor || !!look;
+    const palette = look ? { ...look } : isProfessor
       ? { robe: 0x1c1c24, trim: 0xc9a24a, hair: 0x9a9a9a, skin: SKIN_COLORS[1] }
       : {
           robe: ROBE_COLORS[Math.floor(rng() * ROBE_COLORS.length)],
@@ -86,6 +89,7 @@ export class NPC {
   }
 
   get displayName() {
+    if (this.villager) return this.villager.fullName.toUpperCase();
     return this.isMerchant ? 'BRAMWELL'
       : this.isProfessor ? 'PROFESSOR MAELIS' : 'APPRENTICE';
   }
@@ -342,8 +346,7 @@ export class NPC {
       this.zone = null;
     }
 
-    if (this.isProfessor) {
-      // The professor holds post near the gate, idly turning
+    if (this.holdsPost) {
       this.model.root.position.copy(this.position);
       this.model.root.rotation.y = this.facing;
       this.model.animate(dt, { mode: 'idle', speed01: 0 });
@@ -436,6 +439,9 @@ export class NPCManager {
     // Bramwell the trader keeps the Mirefall market stall
     this.merchant = new NPC(scene, world, rng, true);
     this.merchant.isMerchant = true;
+    this.merchant.id = MERCHANT.id;
+    this.merchant.fullName = MERCHANT.fullName;
+    this.merchant.talk = MERCHANT;
     this.merchant.essential = true;
     this.merchant.placeAt(142, 247); // beside the village stalls
     this.merchant.facing = Math.PI * 0.5;
@@ -446,12 +452,28 @@ export class NPCManager {
 
     // Professor Maelis holds post by the gate — the first quest giver
     this.professor = new NPC(scene, world, rng, true);
+    this.professor.id = 'maelis';
+    this.professor.fullName = 'Professor Maelis';
     this.professor.essential = true;
     this.professor.hp = this.professor.maxHp = 140; // a tutor, not a first-year
     this.professor.placeAt(ZONES.gate.x + 3, ZONES.gate.z + 4);
     this.professor.facing = Math.PI; // faces the approach
     this.npcs.push(this.professor);
+
+    for (const villager of VILLAGERS) {
+      const npc = new NPC(scene, world, rng, false, villager.look);
+      npc.villager = villager;
+      npc.id = villager.id;
+      npc.fullName = villager.fullName;
+      npc.essential = true;
+      npc.placeAt(villager.x, villager.z);
+      npc.facing = villager.facing;
+      this.npcs.push(npc);
+    }
   }
+
+  // Someone with a name of their own, wherever they are
+  person(id) { return this.npcs.find((n) => n.id === id) ?? null; }
 
   // Called by the spell system so player magic reaches people, not just fiends
   queryHits(point, radius) {
@@ -492,7 +514,7 @@ export class NPCManager {
 
     let speaker = null, bestD = 7;
     for (const n of this.npcs) {
-      if (n.isProfessor || n.bubble || n.chatCooldown > 0) continue;
+      if (n.holdsPost || n.bubble || n.chatCooldown > 0) continue;
       if (n.mood !== 'calm' || n.dead) continue; // nobody chats mid-fight
       const d = n.position.distanceTo(playerPos);
       if (d < bestD) { bestD = d; speaker = n; }
@@ -503,7 +525,8 @@ export class NPCManager {
     const inUse = new Set(this.npcs.filter((n) => n.bubble).map((n) => n.bubble.text));
     let line = null;
     for (let i = 0; i < 6; i++) {
-      const candidate = pickGreeting(this.worldState, hour, this.weatherState, speaker.rng);
+      const candidate = pickGreeting(
+        this.worldState, hour, this.weatherState, speaker.rng, this._gossip());
       if (!inUse.has(candidate) && candidate !== this._lastLine) { line = candidate; break; }
       line = candidate;
     }
@@ -511,6 +534,11 @@ export class NPCManager {
     this._lastLine = line;
     speaker.chatCooldown = 22 + speaker.rng() * 20;
     this._greetGap = 3.5 + speaker.rng() * 3;
+  }
+
+  // What people are saying about the quests you have finished
+  _gossip() {
+    return (this.quests?.finished ?? []).map((q) => q.gossip).filter(Boolean);
   }
 
   // Nearest student within talking range, for the F prompt
@@ -538,10 +566,15 @@ export class NPCManager {
     return p.position.distanceTo(playerPos) < range ? p : null;
   }
 
+  nearestVillager(playerPos, range = 4) {
+    return this.npcs.find((n) => n.villager && !n.dead && n.mood === 'calm'
+      && n.position.distanceTo(playerPos) < range) ?? null;
+  }
+
   nearestSpeaker(playerPos, range = 4.5) {
     let best = null, bestD = range;
     for (const n of this.npcs) {
-      if (n.isProfessor || n.dead || n.mood !== 'calm') continue;
+      if (n.holdsPost || n.dead || n.mood !== 'calm') continue;
       const d = n.position.distanceTo(playerPos);
       if (d < bestD) { bestD = d; best = n; }
     }

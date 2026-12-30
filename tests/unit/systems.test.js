@@ -6,6 +6,8 @@ import { Karma } from '../../src/systems/Karma.js';
 import { Progression } from '../../src/systems/Progression.js';
 import { DialogueRunner, MAELIS_TREE } from '../../src/systems/DialogueTree.js';
 import { WorldState } from '../../src/systems/WorldState.js';
+import { QuestLog } from '../../src/quests/QuestLog.js';
+import { QUESTS } from '../../src/quests/quests.js';
 import { fbm2D, valueNoise2D } from '../../src/util/noise.js';
 import {
   terrainHeight, WATER_LEVEL, distanceToPath,
@@ -79,11 +81,12 @@ describe('Progression and dialogue', () => {
 
   it('accepts the professor work quest', () => {
     const worldState = new WorldState();
-    const quests = { state: 'none' };
     const player = fakePlayer();
+    const inventory = new Inventory(player);
+    const quests = new QuestLog(QUESTS, { worldState, inventory });
     const runner = new DialogueRunner({
       worldState,
-      inventory: new Inventory(player),
+      inventory,
       progression: new Progression(player),
       quests,
       player,
@@ -98,7 +101,8 @@ describe('Progression and dialogue', () => {
       .findIndex((choice) => choice.label.includes('handle'));
     runner.choose(accept);
     assert.equal(worldState.has('questAccepted'), true);
-    assert.equal(quests.state, 'active');
+    assert.equal(quests.status('cull'), 'active');
+    assert.equal(quests.tracked.id, 'cull');
   });
 });
 

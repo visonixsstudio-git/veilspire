@@ -13,7 +13,12 @@ import { NPCManager } from './world/NPCs.js';
 import { Collectibles } from './world/Collectibles.js';
 import { PropManager } from './world/Props.js';
 import { Weather } from './world/Weather.js';
-import { QuestSystem } from './quests/QuestSystem.js';
+import { QuestLog } from './quests/QuestLog.js';
+import { QUESTS } from './quests/quests.js';
+import { QuestTracker } from './ui/QuestTracker.js';
+import { JournalPanel } from './ui/JournalPanel.js';
+import { questsFrom, villagerTree } from './quests/villagerTalk.js';
+import { QuestMarks } from './world/QuestMarks.js';
 import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
@@ -167,11 +172,20 @@ progression.onLevelUp = (lvl) => {
 };
 progression.onXp = (amt) => hud.floatXp(amt);
 const weather = new Weather(engine.scene, engine.camera, audio);
-const quests = new QuestSystem(container, player, npcs, engine.input);
-dialogue.ctx.quests = quests; // the tree drives the objective tracker
+const quests = new QuestLog(QUESTS, {
+  worldState,
+  inventory,
+  found: { shard: () => collectibles.collected, cache: () => caches.found },
+});
+player.maxMana += quests.manaEarned;
+dialogue.ctx.quests = quests; // conversations accept quests and report them
+const tracker = new QuestTracker(container, quests);
+npcs.quests = quests; // so students can talk about what you have done
+const questMarks = new QuestMarks(engine.scene, npcs, quests);
+const journal = new JournalPanel(container, quests, npcs, engine.input);
 const minimap = new Minimap(container, {
-  player, worldState, quests, npcs, enemies, boss,
-  caches, collectibles, cavern: world.cavern,
+  player, quests, npcs, enemies,
+  caches, collectibles, plants, cavern: world.cavern,
 });
 // Every system has read its part of the save by now, so the player can be put
 // back with the health and mana those parts add up to
@@ -184,10 +198,29 @@ window.addEventListener('pagehide', () => autosave.save());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) autosave.save();
 });
-quests.onReward = (xp) => {
+quests.onAccepted = (quest) => {
+  hud.banner(quest.title.toUpperCase(), quest.kind === 'main' ? 'A new chapter' : 'A new side quest');
+  audio.castWhoosh(1.3);
+};
+quests.onProgress = (quest, { text, have, need }) => {
+  hud.toast(need > 1 ? `${text}  ${have} / ${need}` : `✓ ${text}`);
+};
+quests.onReady = (quest) => {
+  hud.toast(quest.returnText);
+  audio.castWhoosh(1.7);
+};
+quests.onFinished = (quest) => {
+  const { reward } = quest;
+  hud.banner('QUEST COMPLETE', quest.title);
+  if (reward.mana) {
+    player.maxMana += reward.mana;
+    player.mana = player.maxMana;
+  }
+  if (reward.crowns) inventory.addCrowns(reward.crowns);
+  for (const [id, n] of Object.entries(reward.items ?? {})) inventory.add(id, n);
+  if (reward.virtue) karma.praise(reward.virtue, 'quest');
+  if (reward.xp) progression.addXp(reward.xp, 'quest');
   autosave.mark();
-  progression.addXp(xp, 'quest');
-  karma.praise(18, 'quest');
 };
 boss.onPhase = (p) => hud.banner('THE WARDEN WAKES', `Phase ${p} — the heartwood burns`);
 boss.onFinisherReady = () => hud.toast(`The Warden is broken — press ${bindings.name('KeyF')}`);
@@ -210,7 +243,6 @@ world.settlements.onSolved = () => {
   worldState.set('ringAwakened');
 };
 enemies.onEnemyKilled = (enemy) => {
-  quests.onEnemyKilled();
   progression.addXp(enemy?.isGolem ? 90 : 30, 'kill');
   karma.praise(enemy?.isGolem ? 5 : 2, 'cleared a fiend');
   worldState.recordKill();
@@ -218,6 +250,9 @@ enemies.onEnemyKilled = (enemy) => {
   if (enemy?.isGolem) inventory.add('aetherDust', 1);
   else if (Math.random() < 0.6) inventory.add(Math.random() < 0.5 ? 'emberCap' : 'frostLeaf', 1);
   inventory.addCrowns(enemy?.isBoss ? 250 : enemy?.isGolem ? 45 : 12);
+  // Last, so that quest progress is the message left on screen
+  quests.record('kill', enemy?.isBoss ? 'boss' : enemy?.isGolem ? 'golem' : 'wisp',
+    { hour: world.sky.timeOfDay });
 };
 
 // Title screen. Every system read its save while it was being built, so taking
@@ -293,7 +328,7 @@ const pause = new PauseMenu(container, {
   },
 });
 
-const panelOpen = () => dialogue.active || shop.open || charPanel.open;
+const panelOpen = () => dialogue.active || shop.open || charPanel.open || journal.open;
 
 function pauseGame() {
   if (title.open || pause.open || capturing) return;
@@ -476,9 +511,13 @@ engine.addSystem({
     collectibles.update(dt, elapsed);
     caches.update(dt, elapsed);
     plants.update(dt, elapsed);
-    quests.update();
+    quests.update(dt, player);
+    tracker.update();
+    questMarks.update(dt, elapsed);
     minimap.update(dt);
-    charPanel.update();
+    // One book open at a time
+    if (!journal.open) charPanel.update();
+    if (!dialogue.active && !shop.open && !charPanel.open) journal.update();
 
     // Chest: F to open when standing close, showers reagents and a potion
     const cav = world.cavern;
@@ -499,8 +538,10 @@ engine.addSystem({
       ? null : npcs.availableProfessor(player.position);
     const merchant = (nearChest || body || cache || plant)
       ? null : npcs.nearestMerchant(player.position);
+    const villager = (nearChest || body || cache || plant || professor || merchant)
+      ? null : npcs.nearestVillager(player.position);
     // Talking to a student takes priority only when nothing else is in reach
-    const speaker = (nearChest || body || cache || plant || merchant)
+    const speaker = (nearChest || body || cache || plant || merchant || villager)
       ? null : npcs.nearestSpeaker(player.position);
     const offer = shop.open ? null
       : nearChest ? 'open the warded chest'
@@ -509,6 +550,7 @@ engine.addSystem({
       : plant ? 'harvest plant'
       : professor ? 'speak with Professor Maelis'
       : merchant ? 'trade with Bramwell'
+      : villager ? `speak with ${villager.fullName}`
       : speaker ? 'speak' : null;
     hud.setPrompt(offer && `${bindings.name('KeyF')} — ${offer}`);
     if (shop.open) {
@@ -522,7 +564,14 @@ engine.addSystem({
     } else if (professor && engine.input.wasPressed('KeyF')) {
       dialogue.start(MAELIS_TREE);
     } else if (merchant && engine.input.wasPressed('KeyF')) {
-      shop.toggle(true);
+      // Straight to the wares unless he has something on his mind
+      if (questsFrom(merchant.id, quests).length) {
+        dialogue.start(villagerTree(merchant.talk, {
+          worldState, quests, onTrade: () => shop.toggle(true),
+        }));
+      } else shop.toggle(true);
+    } else if (villager && engine.input.wasPressed('KeyF')) {
+      dialogue.start(villagerTree(villager.villager, { worldState, quests }));
     } else if (speaker && engine.input.wasPressed('KeyF')) {
       npcs.converse(speaker);
     }
@@ -651,7 +700,7 @@ if (import.meta.env.DEV) {
   // Development-only handle for teleport, time control, and inspection.
   // It is removed from production builds.
   window.__game = {
-    engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
+    engine, world, player, camera, spells, enemies, npcs, weather, quests, journal, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
     minimap, autosave, title, pause, settings, settingsPanel, bindings,

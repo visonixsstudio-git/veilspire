@@ -25,6 +25,8 @@ existing game, film, book, publisher, or entertainment franchise.
   support, and portrait/landscape phone layouts
 - A north-up valley map with color-coded markers for the player, main and side
   objectives, unopened treasure, and living enemies
+- A quest journal, a three-part main story, and eight side quests from people
+  around the valley
 - Harvestable Ember Caps and Frost Leaves for the brewing loop
 - Procedurally synthesized ambience and effects
 - Three save slots with autosave, a title screen, a pause menu, settings for
@@ -66,7 +68,7 @@ local verification, not as a production server.
 | Basic bolt / ward | Left mouse or Z / right mouse or X |
 | Push / ember / frost / levitate | E / R / C / V |
 | Lock on / interact / fly | Tab / F / G |
-| Character panel / potions | I / 1 or 2 |
+| Character panel / journal / potions | I / J / 1 or 2 |
 | Veilbreak | T |
 | Pause | Esc or P |
 | Controls panel / profiler | ? or `/` / F3 |
