@@ -18,7 +18,7 @@ import { Progression } from './systems/Progression.js';
 import { Inventory } from './systems/Inventory.js';
 import { WorldState } from './systems/WorldState.js';
 import { Karma } from './systems/Karma.js';
-import { Autosave } from './systems/Autosave.js';
+import { Autosave, placeName } from './systems/Autosave.js';
 import { activeSlot, eraseSlot, openSlot, slotInfo } from './systems/SaveStore.js';
 import { Profiler } from './core/Profiler.js';
 import { Equipment, GEAR } from './systems/Equipment.js';
@@ -29,6 +29,7 @@ import { DialoguePanel } from './ui/DialoguePanel.js';
 import { CharacterPanel } from './ui/CharacterPanel.js';
 import { MobileControls } from './ui/MobileControls.js';
 import { TitleScreen } from './ui/TitleScreen.js';
+import { PauseMenu } from './ui/PauseMenu.js';
 import { Minimap, LANDMARKS } from './ui/Minimap.js';
 import { Plants } from './world/Plants.js';
 
@@ -262,6 +263,42 @@ if (!capturing) {
   }
 }
 
+const pause = new PauseMenu(container, {
+  onResume: resumeGame,
+  onQuit() {
+    autosave.save();
+    window.location.reload(); // which comes back to the title
+  },
+});
+
+const panelOpen = () => dialogue.active || shop.open || charPanel.open;
+
+function pauseGame() {
+  if (title.open || pause.open || capturing) return;
+  autosave.save();
+  engine.paused = true;
+  engine.input.suspended = true;
+  engine.input.setMenuOpen(true);
+  mobile.update(); // let go of the stick
+  audio.setPaused(true);
+  pause.show(placeName(player.position.x, player.position.z, LANDMARKS));
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function resumeGame() {
+  pause.hide();
+  engine.paused = false;
+  engine.input.setMenuOpen(false);
+  audio.setPaused(false);
+  engine.input.lockPointer();
+}
+
+// Escape and switching windows both take the mouse away without telling the
+// game anything else. Panels let go of it on purpose, so those do not count.
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && !panelOpen()) pauseGame();
+});
+
 const titleFocus = new THREE.Vector3(CASTLE_PLATEAU.x, 0, CASTLE_PLATEAU.z);
 titleFocus.y = world.groundHeight(titleFocus.x, titleFocus.z);
 
@@ -379,6 +416,11 @@ engine.addSystem({
       updateTitle(rawDt, elapsed);
       return;
     }
+    // Escape closes an open panel first, and only then pauses
+    if (!pause.open && !panelOpen()
+        && (engine.input.wasPressed('Escape') || engine.input.wasPressed('KeyP'))) pauseGame();
+    else if (pause.open) pause.update(rawDt, engine.input);
+    if (pause.open) return;
     // Slow-mo during the finisher, easing back to normal as it ends
     let dt = rawDt;
     if (cinematic.active) {
@@ -409,7 +451,7 @@ engine.addSystem({
     const cav = world.cavern;
     const nearChest = !cav.looted && player.position.distanceTo(cav.chestPos) < 3.2;
     // A conversation owns the controls, but the world keeps living around it
-    engine.input.suspended = dialogue.active || shop.open || charPanel.open;
+    engine.input.suspended = panelOpen();
     mobile.update();
     if (dialogue.active) {
       dialoguePanel.update();
@@ -508,6 +550,7 @@ engine.addSystem({
       poolLights(dt);
       return;
     }
+    if (pause.open) return;
     // Cinematic camera: slow orbit framing the Warden and the player
     if (cinematic.active) {
       const t = cinematic.t;
@@ -577,7 +620,7 @@ if (import.meta.env.DEV) {
     engine, world, player, camera, spells, enemies, npcs, weather, quests, collectibles, audio, hud,
     progression, charPanel, props, inventory, boss, cinematic, worldState,
     equipment, shop, profiler, dialogue, dialoguePanel, karma, caches, plants, mobile,
-    minimap, autosave, title,
+    minimap, autosave, title, pause,
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) engine.tick(dt);
     },

@@ -10,8 +10,9 @@ export class AudioEngine {
     this.master.connect(comp);
     comp.connect(this.ctx.destination);
 
+    this.paused = false;
     const resume = () => {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx.state === 'suspended' && !this.paused) this.ctx.resume();
     };
     window.addEventListener('pointerdown', resume);
     window.addEventListener('keydown', resume);
@@ -19,6 +20,12 @@ export class AudioEngine {
     this._buildWind();
     this._birdTimer = 2;
     this._up = [0, 1, 0];
+  }
+
+  setPaused(paused) {
+    this.paused = paused;
+    if (paused) this.ctx.suspend();
+    else this.ctx.resume();
   }
 
   // Keep the listener on the camera so positioned sounds pan correctly

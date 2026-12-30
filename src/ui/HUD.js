@@ -199,7 +199,7 @@ export class HUD {
       <div id="flightbadge">✦ FLIGHT</div>
       <div id="hint">Click to enter &nbsp;·&nbsp; WASD / arrow keys move · Shift sprint · Space jump · Q dodge · G fly<br/>
         <b>Z</b> or LMB bolt · <b>X</b> or RMB ward · E push · R ember · C frost · V levitate<br/>
-        Tab lock-on · F interact · I character · 1/2 potions · <b>T</b> Veilbreak<br/>
+        Tab lock-on · F interact · I character · P pause · 1/2 potions · <b>T</b> Veilbreak<br/>
         <b>B</b> Oathlight (kept clean) · <b>N</b> Bloodtithe (earned in blood)<br/>
         Ward at the last instant to <b>parry</b> and reflect · mouse look (camera auto-follows)</div>
     `;
