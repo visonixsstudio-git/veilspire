@@ -249,6 +249,9 @@ export class Minimap {
         #minimap.on-the-peak .map-surface {
           background: linear-gradient(145deg, rgba(74, 94, 122, 0.94), rgba(24, 34, 54, 0.95));
         }
+        #minimap.down-below .map-surface {
+          background: linear-gradient(145deg, rgba(38, 32, 30, 0.96), rgba(14, 11, 14, 0.96));
+        }
         #minimap .map-legend {
           display: grid;
           grid-template-columns: repeat(3, max-content);
@@ -334,6 +337,7 @@ export class Minimap {
   _turnTo(sheet) {
     this.sheet = sheet;
     this.el.classList.toggle('on-the-peak', sheet === SHEETS.peak);
+    this.el.classList.toggle('down-below', sheet === SHEETS.crypt);
     this.title.textContent = sheet.title;
     this.art.innerHTML = sheet.art;
     this.landmarksEl.replaceChildren(...LANDMARKS

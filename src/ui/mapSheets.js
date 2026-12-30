@@ -3,10 +3,19 @@ import { RUINS, VILLAGE } from '../world/Settlements.js';
 import { CAVERN } from '../world/Cavern.js';
 import { BOSS_ARENA } from '../combat/Boss.js';
 import { HIGHREST, SHELVES, SUMMIT, TARN, TRAIL } from '../world/frostpeak/mountain.js';
+import { GRAVEYARD } from '../world/catacombs/Graveyard.js';
+import { CELL, ROOMS, STAIR, centreOf, inRoom, isUnderground } from '../world/catacombs/plan.js';
 
-// What the round map in the corner is drawn on. The valley has one sheet and
-// Frostpeak has another, and the map turns over when you walk from one to the
-// other. North is up on both.
+// What the round map in the corner is drawn on. The valley has one sheet,
+// Frostpeak and the catacombs have one each, and the map turns over when you go
+// from one to another. North is up on all of them.
+
+// Every room with a name of its own is worth marking. The first two are left to
+// the arrow that shows the way out.
+const HALLS = ROOMS.filter(({ id, name }) => name && id !== 'well' && id !== 'landing').map(({ id, name }) => {
+  const lastWord = name.split(' ').at(-1);
+  return { name, label: name.toUpperCase(), short: lastWord[0], ...inRoom(id) };
+});
 
 export const LANDMARKS = [
   { name: 'Veilspire Academy', label: 'ACADEMY', short: 'A', x: CASTLE_PLATEAU.x, z: CASTLE_PLATEAU.z },
@@ -14,10 +23,13 @@ export const LANDMARKS = [
   { name: 'The Sunken Ring', label: 'SUNKEN RING', short: 'R', x: RUINS.x, z: RUINS.z },
   { name: 'Crystal Cavern', label: 'CRYSTAL CAVERN', short: 'C', x: CAVERN.x, z: CAVERN.z },
   { name: 'The Warden’s Wood', label: 'WARDEN', short: 'W', x: BOSS_ARENA.x, z: BOSS_ARENA.z },
+  { name: 'The Old Graveyard', label: 'GRAVEYARD', short: 'G', x: GRAVEYARD.x, z: GRAVEYARD.z },
   { name: 'The Foot of Frostpeak', label: 'FROSTPEAK', short: 'F', x: -300, z: -211 },
   { name: 'Highrest', label: 'HIGHREST', short: 'H', x: HIGHREST.x, z: HIGHREST.z },
   { name: 'The Frozen Tarn', label: 'FROZEN TARN', short: 'T', x: TARN.x, z: TARN.z },
   { name: 'The Summit of Frostpeak', label: 'SUMMIT', short: 'S', x: SUMMIT.x, z: SUMMIT.z },
+  ...HALLS,
+  { name: 'The Stair', label: 'WAY OUT', short: '↑', x: STAIR.up.x, z: STAIR.up.z + 2 },
 ];
 
 const VALLEY_ART = `
@@ -57,16 +69,32 @@ function peakArt() {
       stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3.4"/>`;
 }
 
+const CRYPT = { x: 900, z: -2, across: 132 };
+
+// And the catacombs from the plan they were dug to
+function cryptArt() {
+  const scale = 200 / CRYPT.across;
+  return ROOMS.map(({ col, row, w, h, name }) => {
+    const { x, z } = centreOf(col - 0.5, row - 0.5);
+    const at = [(x - CRYPT.x) * scale + 100, (z - CRYPT.z) * scale + 100, w * CELL * scale, h * CELL * scale];
+    const [left, top, wide, tall] = at.map((v) => v.toFixed(1));
+    return `<rect x="${left}" y="${top}" width="${wide}" height="${tall}"
+      fill="rgba(214, 178, 122, ${name ? 0.3 : 0.2})" stroke="rgba(238, 210, 160, 0.5)" stroke-width="1"/>`;
+  }).join('');
+}
+
 const RIM = 0.465; // as far out as a marker can go and still be seen whole
 
 export const SHEETS = {
   valley: { title: 'VALLEY MAP', x: 0, z: 0, across: 660, art: VALLEY_ART },
   peak: { title: 'FROSTPEAK', ...PEAK, art: peakArt() },
+  crypt: { title: 'CATACOMBS', ...CRYPT, art: cryptArt() },
 };
 
 // Which sheet a place belongs on. Whichever is already out stays out for a few
 // more metres, so the map does not flap about while you stand on the line.
 export function sheetFor(x, z, current = SHEETS.valley) {
+  if (isUnderground(x)) return SHEETS.crypt;
   const slack = current === SHEETS.peak ? 18 : 0;
   return x < -285 + slack && z < -185 + slack ? SHEETS.peak : SHEETS.valley;
 }
